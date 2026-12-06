@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "ci-cd",
+  "display_name": "CI / CD Workflows",
+  "priority": 80,
+  "path_prefixes": [
+    ".github/workflows/",
+    ".github/actions/",
+    ".gitlab-ci.yml",
+    "jenkinsfile",
+    "bitrise.yml",
+    "azure-pipelines.yml",
+    ".circleci/"
+  ],
+  "path_contains": [
+    "/.github/workflows/",
+    "/.github/actions/",
+    "/.gitlab-ci.yml",
+    "/jenkinsfile",
+    "/bitrise.yml",
+    "/azure-pipelines.yml",
+    "/.circleci/"
+  ],
+  "security_manifest_files": [
+    ".gitlab-ci.yml",
+    "jenkinsfile",
+    "bitrise.yml",
+    "azure-pipelines.yml"
+  ],
+  "security_path_patterns": [
+    "(^|/)\\.github/(?:workflows|actions)/",
+    "(^|/)\\.gitlab-ci\\.yml$",
+    "(^|/)jenkinsfile$",
+    "(^|/)\\.circleci/"
+  ],
+  "security_task_patterns": [
+    "\\b(workflow|github actions|gitlab ci|jenkins|pipeline|secrets|oidc|release|deploy|signing)\\b"
+  ],
+  "sensitive_code_suffixes": [".yml", ".yaml"],
+  "sensitive_code_patterns": [
+    "\\bpull_request_target\\b",
+    "\\$\\{\\{\\s*github\\.event\\.(?:issue|pull_request|comment|head_commit)\\.",
+    "\\bpermissions\\s*:\\s*write-all\\b"
+  ],
+  "review_guidance": "Inspect CI/CD workflow least-privilege token permissions, pinned action/image references, untrusted PR input injection (pull_request_target), secret scoping, and build/test gate integrity as applicable.",
+  "task_file_suffixes": [".yml", ".yaml"],
+  "mr_review_guidance": "Check that publishing depends on the required checks for the same revision and respects release permissions."
+}

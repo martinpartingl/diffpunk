@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "rust",
+  "display_name": "Rust",
+  "priority": 10,
+  "file_suffixes": [".rs"],
+  "manifest_files": ["Cargo.toml"],
+  "security_manifest_files": ["Cargo.toml", "Cargo.lock", "build.rs"],
+  "quality_task_patterns": [
+    "\\b(unsafe|lifetime|lifetimes|ownership|deadlock|concurrency|async|ffi)\\b"
+  ],
+  "sensitive_code_suffixes": [".rs"],
+  "sensitive_code_patterns": [
+    "\\bunsafe\\s*(?:\\{|fn\\b|impl\\b)",
+    "\\bset_permissions\\s*\\("
+  ],
+  "review_guidance": "Inspect Rust ownership, error handling, unsafe invariants and concurrency as applicable.",
+  "checks": [
+    {
+      "manifest": "Cargo.toml",
+      "label": "test",
+      "argv": ["cargo", "test"],
+      "basis": "convention"
+    }
+  ]
+}

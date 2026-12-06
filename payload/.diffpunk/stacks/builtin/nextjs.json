@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "nextjs",
+  "display_name": "Next.js",
+  "priority": 32,
+  "manifest_files": [
+    "next.config.js",
+    "next.config.mjs",
+    "next.config.ts",
+    "next.config.cjs"
+  ],
+  "path_prefixes": ["next-env.d.ts"],
+  "path_contains": ["/next-env.d.ts"],
+  "security_manifest_files": [
+    "next.config.js",
+    "next.config.mjs",
+    "next.config.ts",
+    "next.config.cjs",
+    "middleware.ts",
+    "middleware.js"
+  ],
+  "security_path_patterns": [
+    "(^|/)next\\.config\\.(?:js|mjs|ts|cjs)$",
+    "(^|/)(?:src/)?middleware\\.(?:ts|js)$"
+  ],
+  "security_task_patterns": [
+    "\\b(server action|server actions|middleware|ssr|rsc|next_public|csp|headers|redirects|rewrites|cookies)\\b"
+  ],
+  "sensitive_code_suffixes": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
+  "sensitive_code_patterns": [
+    "['\"]use server['\"]",
+    "NEXT_PUBLIC_[A-Z0-9_]*(?:SECRET|PRIVATE|TOKEN|PASSWORD|API_KEY)",
+    "dangerouslyAllowSVG\\s*:\\s*true"
+  ],
+  "review_guidance": "Inspect Next.js Server vs Client Component boundaries, Server Action authentication/input validation, middleware auth coverage, NEXT_PUBLIC_ secret exposure, and cache/revalidation semantics as applicable.",
+  "task_file_suffixes": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]
+}

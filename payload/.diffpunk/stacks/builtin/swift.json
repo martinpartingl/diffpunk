@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "swift",
+  "display_name": "Swift / Apple",
+  "priority": 50,
+  "file_suffixes": [".swift", ".entitlements", ".xcodeproj/project.pbxproj", ".xcworkspace/contents.xcworkspacedata"],
+  "manifest_files": ["Package.swift"],
+  "security_manifest_files": [".entitlements", "entitlements.plist", "Package.swift"],
+  "security_task_patterns": [
+    "\\b(?:security[ -]scoped|bookmark|nsfilecoordinator|file coordination|entitlements?)\\b"
+  ],
+  "bridge_write_suffixes": ["plugin.swift", ".rs"],
+  "bridge_write_contains": ["tauri.conf."],
+  "sensitive_code_suffixes": [".swift"],
+  "sensitive_code_patterns": [
+    "\\b(?:startAccessingSecurityScopedResource|stopAccessingSecurityScopedResource|bookmarkData|resolvingBookmarkData|NSFileCoordinator)\\b",
+    "@unchecked\\s+Sendable",
+    "\\bnonisolated\\s*\\(\\s*unsafe\\s*\\)"
+  ],
+  "review_guidance": "Inspect Swift platform availability, main-thread UI access, concurrency, error propagation and resource lifetimes. For native file access check security-scoped URL acquisition and release, and coordinated reads and writes.",
+  "mr_review_guidance": "Inspect Swift platform availability, main-thread UI access, concurrency, error propagation and resource lifetimes. For native file access check security-scoped URL acquisition and release, and coordinated reads and writes.",
+  "bridge_review_guidance": "Check how errors and data cross the Swift, Rust and Tauri bridge.",
+  "analyzer_hook": "swift_manifest"
+}

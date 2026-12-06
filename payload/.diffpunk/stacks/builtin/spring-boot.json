@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "spring-boot",
+  "display_name": "Spring / Spring Boot",
+  "priority": 44,
+  "path_prefixes": ["logback-spring.xml", "spring.factories"],
+  "path_contains": [
+    "/logback-spring.xml",
+    "/spring.factories",
+    "meta-inf/spring/",
+    "org.springframework.boot.autoconfigure.autoconfiguration.imports"
+  ],
+  "security_manifest_files": [
+    "application.yml",
+    "application.yaml",
+    "application.properties",
+    "bootstrap.yml",
+    "bootstrap.yaml",
+    "bootstrap.properties",
+    "spring.factories",
+    "org.springframework.boot.autoconfigure.autoconfiguration.imports"
+  ],
+  "security_path_patterns": [
+    "(^|/)application(?:-[^/]+)?\\.(?:ya?ml|properties)$",
+    "(^|/)bootstrap(?:-[^/]+)?\\.(?:ya?ml|properties)$",
+    "(^|/)meta-inf/spring/"
+  ],
+  "security_task_patterns": [
+    "\\b(spring security|securityfilterchain|csrf|cors|oauth2?|jwt|actuator|spel|preauthorize|secured|permitall|sql injection|jpql|nativequery)\\b"
+  ],
+  "quality_task_patterns": [
+    "\\b(transactional|hibernate|jpa|n\\+1|flyway|liquibase|webflux|reactive|kafka|rabbitmq|bean lifecycle|autoconfigur)\\b"
+  ],
+  "sensitive_code_suffixes": [".java", ".kt", ".yml", ".yaml", ".properties"],
+  "sensitive_code_patterns": [
+    "\\.csrf\\s*\\([^)]*disable\\s*\\(",
+    "\\.permitAll\\s*\\(\\s*\\)",
+    "\\bSpelExpressionParser\\b",
+    "\\bnativeQuery\\s*=\\s*true\\b",
+    "\\bcreateNativeQuery\\s*\\(",
+    "management\\.endpoints\\.web\\.exposure\\.include\\s*[:=]\\s*[\"']?\\*",
+    "\\ballowedOrigins\\s*\\(\\s*\"\\*\"\\s*\\)"
+  ],
+  "review_guidance": "Inspect Spring/Spring Boot security filter chains, CSRF/CORS, method security (@PreAuthorize), Actuator exposure, @Transactional boundaries (self-invocation, rollback rules), JPA/Hibernate N+1 queries, SpEL/native SQL injection, and externalized secrets as applicable.",
+  "task_file_suffixes": [".java", ".kt", ".yml", ".yaml", ".properties"],
+  "analyzer_hook": "spring_config"
+}

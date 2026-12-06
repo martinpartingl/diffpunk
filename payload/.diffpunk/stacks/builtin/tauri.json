@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "tauri",
+  "display_name": "Tauri",
+  "priority": 20,
+  "path_prefixes": ["src-tauri/"],
+  "path_contains": ["/src-tauri/", "tauri.conf."],
+  "security_path_patterns": ["tauri\\.conf\\."],
+  "sensitive_code_suffixes": [".rs", ".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs"],
+  "sensitive_code_patterns": [
+    "#\\[tauri::command\\]",
+    "\\btauri::generate_handler!"
+  ],
+  "review_guidance": "Inspect Tauri IPC commands, capability scopes, and host/webview privilege boundaries."
+}

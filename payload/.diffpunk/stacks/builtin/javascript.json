@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "javascript",
+  "display_name": "JavaScript / TypeScript",
+  "priority": 28,
+  "file_suffixes": [".js", ".mjs", ".cjs", ".ts", ".cts", ".mts", ".tsx", ".jsx"],
+  "manifest_files": ["package.json"],
+  "security_manifest_files": ["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"],
+  "sensitive_code_suffixes": [".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".mts", ".cts"],
+  "sensitive_code_patterns": ["\\beval\\s*\\(", "\\bnew\\s+Function\\s*\\("],
+  "review_guidance": "Check asynchronous error propagation, module format and runtime/type compatibility."
+}

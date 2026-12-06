@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "android",
+  "display_name": "Android",
+  "priority": 42,
+  "file_suffixes": [".aidl", ".pro"],
+  "path_prefixes": [
+    "androidmanifest.xml",
+    "app/src/main/res/",
+    "src/main/res/",
+    "proguard-rules.pro",
+    "consumer-rules.pro",
+    "google-services.json",
+    "network_security_config.xml"
+  ],
+  "path_contains": [
+    "/androidmanifest.xml",
+    "/src/main/res/",
+    "/res/layout/",
+    "/res/navigation/",
+    "/res/xml/",
+    "/androidtest/",
+    "/proguard-rules.pro",
+    "/consumer-rules.pro",
+    "/google-services.json",
+    "/network_security_config.xml"
+  ],
+  "security_manifest_files": [
+    "androidmanifest.xml",
+    "proguard-rules.pro",
+    "consumer-rules.pro",
+    "google-services.json",
+    "network_security_config.xml",
+    "file_paths.xml"
+  ],
+  "security_path_patterns": [
+    "(^|/)androidmanifest\\.xml$",
+    "(^|/)network[_-]security[_-]config\\.xml$",
+    "proguard.*\\.pro$",
+    "(^|/)res/xml/.*\\.xml$"
+  ],
+  "security_task_patterns": [
+    "\\b(androidmanifest|exported|intent|deeplink|deep link|webview|contentprovider|broadcastreceiver|keystore|biometric|permission|permissions|proguard|r8|cleartext)\\b"
+  ],
+  "quality_task_patterns": [
+    "\\b(lifecycle|viewmodel|coroutine|coroutines|flow|workmanager|room migration|ndk|jni)\\b"
+  ],
+  "sensitive_code_suffixes": [".kt", ".java", ".xml"],
+  "sensitive_code_patterns": [
+    "setJavaScriptEnabled\\s*\\(\\s*true\\s*\\)",
+    "addJavascriptInterface\\s*\\(",
+    "android:exported\\s*=\\s*\"true\"",
+    "android:usesCleartextTraffic\\s*=\\s*\"true\"",
+    "MODE_WORLD_(?:READABLE|WRITEABLE)",
+    "AllowAllHostnameVerifier|ALLOW_ALL_HOSTNAME_VERIFIER"
+  ],
+  "review_guidance": "Inspect Android lifecycle and configuration-change safety, main-thread blocking, Compose/View state, exported components, Intent/deep-link validation, WebView and network security, permissions, and ProGuard/R8 rules as applicable.",
+  "task_file_suffixes": [".kt", ".java", ".xml"]
+}

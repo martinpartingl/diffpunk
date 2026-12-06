@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "java",
+  "display_name": "Java",
+  "priority": 40,
+  "file_suffixes": [".java"],
+  "sensitive_code_suffixes": [".java"],
+  "sensitive_code_patterns": ["Runtime\\.getRuntime\\(\\)\\.exec\\s*\\(", "\\bObjectInputStream\\s*\\("],
+  "review_guidance": "Inspect resource ownership and try-with-resources, exception contracts, concurrency, and public API compatibility."
+}

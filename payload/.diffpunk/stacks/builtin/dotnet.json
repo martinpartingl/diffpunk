@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "dotnet",
+  "display_name": ".NET",
+  "priority": 66,
+  "file_suffixes": [".cs", ".fs", ".vb", ".csproj", ".fsproj", ".vbproj", ".sln", ".slnx"],
+  "manifest_files": ["global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"],
+  "security_manifest_files": [
+    ".csproj",
+    ".fsproj",
+    ".vbproj",
+    "global.json",
+    "nuget.config",
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Packages.props"
+  ],
+  "review_guidance": "Check disposal, async cancellation, nullable contracts, target frameworks and package compatibility."
+}

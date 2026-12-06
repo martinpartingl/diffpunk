@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to DiffPunk are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-06
+
+### Added
+
+- **Project-local, zero-dependency multi-agent controller** (`.diffpunk/diffpunk.py` + `.agents/skills/diffpunk/SKILL.md`), requiring only Python 3.9+ and Git with no global `$HOME` edits or external PyPI packages.
+- **Pluggable AI provider adapters** (`.diffpunk/providers/`): built-in **OpenAI Codex CLI** (`codex`, including `none`–`xhigh` reasoning effort) and **Google Antigravity CLI** (`agy`), plus drop-in custom Python adapters under `.diffpunk/providers/custom/`.
+- **22 built-in technology stacks & static inspection** (`.diffpunk/stacks/`): declarative JSON packs covering `rust`, `tauri`, `javascript`, `nodejs`, `frontend`, `nextjs`, `angular`, `java`, `kotlin`, `kotlin-multiplatform`, `android`, `spring-boot`, `maven`, `gradle`, `swift`, `ios`, `python`, `go`, `dotnet`, `docker`, `sql-migrations`, and `ci-cd`, static `inspect`, and custom packs with `extends` and `replace_builtin`.
+- **Deterministic adaptive routing:** tier selection (`economy`, `balanced`, `quality`) and active role planning without extra classifier LLM calls, fail-closed security/manifest escalation, repair budgets, and local `--design-ref` support.
+- **Clean-room execution & verified patching:** disposable out-of-repo snapshot copies for non-interactive stages and local `--test` runs, private interactive handoff under `.diffpunk/state/`, `--test-env` sanitization, `manual` (default) and opt-in `auto` apply policies, and exact-hash patch verification.
+- **Evidence, cleanup & portable history:** `storage` inventory, conservative hash-verified `cleanup`, SQLite telemetry (`history.sqlite3`), portable `history export`/`import`, and advisory Wilson-interval learning recommendations.
+- **Installation, upgrades & tooling:** safe installer and hash-verified upgrader (`install.py`), smoke repo generator (`create_smoke.py`), portable preset tools (`tools/apply_preset.py`, `tools/export_preset.py`), deterministic release packager (`tools/build_release.py`), topic documentation (`docs/`), and GitHub Actions CI & SemVer Release workflows.
+
+[Unreleased]: https://github.com/martinpartingl/diffpunk/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/martinpartingl/diffpunk/releases/tag/v1.0.0

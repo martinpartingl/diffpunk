@@ -1,0 +1,27 @@
+[project]
+name = "diffpunk"
+version = "1.0.0"
+description = "Project-local, provider-agnostic multi-agent development controller with deterministic routing, isolated clean-room execution, local test gates, and verified patch application."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+src = [".", "payload/.diffpunk", "tests"]
+extend-include = ["payload/.diffpunk/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.9"
+mypy_path = "payload/.diffpunk"
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+disallow_untyped_defs = true

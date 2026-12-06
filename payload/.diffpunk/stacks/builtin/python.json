@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "id": "python",
+  "display_name": "Python",
+  "priority": 60,
+  "file_suffixes": [".py"],
+  "manifest_files": [
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "requirements.txt",
+    "Pipfile",
+    "uv.lock",
+    "pytest.ini",
+    "tox.ini"
+  ],
+  "security_manifest_files": ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile", "uv.lock"],
+  "sensitive_code_suffixes": [".py"],
+  "sensitive_code_patterns": [
+    "\\bshell\\s*=\\s*True\\b",
+    "\\bpickle\\.loads?\\s*\\(",
+    "\\b(?:eval|exec)\\s*\\("
+  ],
+  "review_guidance": "Inspect Python error handling, input validation, file/subprocess safety, and type consistency as applicable.",
+  "checks": [
+    {
+      "manifest": "pytest.ini",
+      "label": "test",
+      "argv": ["python3", "-m", "pytest"],
+      "basis": "convention"
+    },
+    {
+      "manifest": "tox.ini",
+      "label": "test",
+      "argv": ["python3", "-m", "tox"],
+      "basis": "convention"
+    }
+  ]
+}

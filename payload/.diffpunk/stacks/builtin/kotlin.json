@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "kotlin",
+  "display_name": "Kotlin",
+  "priority": 41,
+  "file_suffixes": [".kt", ".kts"],
+  "exclude_suffixes": [".gradle.kts"],
+  "sensitive_code_suffixes": [".kt", ".kts"],
+  "sensitive_code_patterns": ["Runtime\\.getRuntime\\(\\)\\.exec\\s*\\(", "\\bObjectInputStream\\s*\\("],
+  "review_guidance": "Inspect nullability at Java boundaries, non-null assertions, cancellation and Flow lifetimes."
+}

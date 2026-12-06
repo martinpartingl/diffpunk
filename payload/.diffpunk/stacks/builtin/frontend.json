@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "frontend",
+  "display_name": "Frontend Web",
+  "priority": 30,
+  "file_suffixes": [".tsx", ".jsx", ".vue", ".svelte", ".astro", ".html", ".css", ".scss", ".sass", ".less"],
+  "security_task_patterns": [
+    "\\b(xss|csrf|csp|cors|cookie|cookies|localstorage|sessionstorage|sanitize|sanitization|dompurify|postmessage)\\b"
+  ],
+  "sensitive_code_suffixes": [".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs", ".vue", ".svelte", ".astro"],
+  "sensitive_code_patterns": [
+    "\\bdangerouslySetInnerHTML\\b",
+    "\\.innerHTML\\s*=",
+    "\\bdocument\\.write\\s*\\(",
+    "\\bv-html\\b",
+    "\\{@html\\b",
+    "postMessage\\s*\\([^)]*,\\s*['\"]\\*['\"]\\s*\\)"
+  ],
+  "ui_suffixes": [".tsx", ".jsx", ".vue", ".svelte", ".astro", ".css", ".scss", ".sass", ".less", ".html"],
+  "review_guidance": "Inspect UI behavior, state safety, XSS/DOM sinks, CSP/CORS/postMessage boundaries, and accessibility as applicable.",
+  "analyzer_hook": "browser_js",
+  "path_contains": [".component.ts", ".guard.ts", ".interceptor.ts"],
+  "task_file_suffixes": [".ts", ".js", ".mjs", ".cjs"]
+}

@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "id": "kotlin-multiplatform",
+  "display_name": "Kotlin Multiplatform",
+  "priority": 41,
+  "path_prefixes": [
+    "src/commonMain/",
+    "src/commonTest/",
+    "src/iosMain/",
+    "src/iosTest/",
+    "src/appleMain/",
+    "src/appleTest/",
+    "src/nativeMain/",
+    "src/nativeTest/",
+    "src/iosArm64Main/",
+    "src/iosArm64Test/",
+    "src/iosSimulatorArm64Main/",
+    "src/iosSimulatorArm64Test/",
+    "src/jsMain/",
+    "src/jsTest/",
+    "src/wasmJsMain/",
+    "src/wasmJsTest/",
+    "src/wasmWasiMain/",
+    "src/wasmWasiTest/"
+  ],
+  "path_contains": [
+    "/src/commonMain/",
+    "/src/commonTest/",
+    "/src/iosMain/",
+    "/src/iosTest/",
+    "/src/appleMain/",
+    "/src/appleTest/",
+    "/src/nativeMain/",
+    "/src/nativeTest/",
+    "/src/iosArm64Main/",
+    "/src/iosArm64Test/",
+    "/src/iosSimulatorArm64Main/",
+    "/src/iosSimulatorArm64Test/",
+    "/src/jsMain/",
+    "/src/jsTest/",
+    "/src/wasmJsMain/",
+    "/src/wasmJsTest/",
+    "/src/wasmWasiMain/",
+    "/src/wasmWasiTest/"
+  ],
+  "quality_task_patterns": [
+    "\\bexpect\\s*[/–-]\\s*actual\\b",
+    "\\b(?:public|shared|common)\\s+(?:expect|actual)\\s+(?:api|contract|signature|declaration)\\b",
+    "\\bsource[- ]?set\\s+hierarch(?:y|ies)\\b",
+    "\\b(?:drop|remove|disable)\\s+(?:(?:the|a|an|kotlin|multiplatform|kmp|jvm|android|ios\\w*|apple|native|js|wasm\\w*|linux\\w*|macos\\w*|mingw\\w*)\\s+)*targets?\\b"
+  ],
+  "sensitive_code_suffixes": [
+    ".kt"
+  ],
+  "sensitive_code_patterns": [
+    "(?m)^[ \\t]*(?=(?:[a-z]+[ \\t]+)*(?:expect|actual)[ \\t])(?:(?:expect|actual|public|open|abstract|sealed|data|enum|annotation|value|inline|suspend|operator|override|final|infix|external|tailrec|const|lateinit)[ \\t]+)+(?:fun|class|interface|object|val|var|typealias|constructor)\\b"
+  ],
+  "review_guidance": "Check common code and its dependencies against the configured targets. Match expect declarations with actual implementations, including inherited source sets and actual typealiases. Identify affected targets outside the supplied scope and report which targets have build or test evidence.",
+  "mr_review_guidance": "Review shared public API compatibility, removed targets and source-set hierarchy changes. Check build and test evidence per affected target and name any unverified targets, even when JVM tests passed."
+}

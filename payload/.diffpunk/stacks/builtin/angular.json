@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "angular",
+  "display_name": "Angular",
+  "priority": 34,
+  "file_suffixes": [
+    ".component.ts",
+    ".component.html",
+    ".guard.ts",
+    ".interceptor.ts"
+  ],
+  "manifest_files": ["angular.json"],
+  "security_manifest_files": [
+    "angular.json",
+    "proxy.conf.json",
+    "proxy.conf.js"
+  ],
+  "security_path_patterns": [
+    "(^|/)angular\\.json$",
+    "\\.(?:guard|interceptor)\\.ts$"
+  ],
+  "security_task_patterns": [
+    "\\b(domsanitizer|guard|interceptor|xss|csrf|xsrf|auth|route guard)\\b"
+  ],
+  "sensitive_code_suffixes": [".ts", ".html"],
+  "sensitive_code_patterns": [
+    "bypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\\s*\\(",
+    "\\[innerHTML\\]\\s*="
+  ],
+  "ui_suffixes": [".component.html"],
+  "review_guidance": "Inspect Angular change detection/Signals, RxJS subscription cleanup, route guards and HTTP interceptors, DomSanitizer XSS boundaries, and dependency injection scope as applicable.",
+  "task_file_suffixes": [".ts", ".html"]
+}

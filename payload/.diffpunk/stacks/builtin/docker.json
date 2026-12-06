@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "docker",
+  "display_name": "Docker / Containers",
+  "priority": 70,
+  "file_suffixes": [".dockerfile"],
+  "path_prefixes": [
+    "dockerfile",
+    "containerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "compose.yml",
+    "compose.yaml",
+    ".dockerignore"
+  ],
+  "path_contains": [
+    "/dockerfile",
+    "/containerfile",
+    "dockerfile.",
+    "/docker-compose.yml",
+    "/docker-compose.yaml",
+    "/compose.yml",
+    "/compose.yaml",
+    "/.dockerignore"
+  ],
+  "security_manifest_files": [
+    "dockerfile",
+    "containerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "compose.yml",
+    "compose.yaml"
+  ],
+  "security_path_patterns": [
+    "(^|/)dockerfile(?:\\.[^/]+)?$",
+    "(^|/)containerfile(?:\\.[^/]+)?$",
+    "(^|/)(?:docker-)?compose\\.ya?ml$"
+  ],
+  "security_task_patterns": [
+    "\\b(docker|dockerfile|container|privileged|rootless|docker\\.sock|capabilities|seccomp|compose)\\b"
+  ],
+  "sensitive_code_suffixes": ["dockerfile", "containerfile", ".dockerfile", ".yml", ".yaml"],
+  "sensitive_code_patterns": [
+    "\\bprivileged\\s*:\\s*true\\b",
+    "\\bnetwork_mode\\s*:\\s*[\"']?host\\b",
+    "/var/run/docker\\.sock",
+    "\\bchmod\\s+(?:-R\\s+)?0?777\\b",
+    "\\bcurl\\s+[^|\\n]+\\|\\s*(?:sh|bash)\\b"
+  ],
+  "review_guidance": "Inspect container base image pinning, non-root USER execution, multi-stage build hygiene, secret leakage in build layers/ARG/ENV, privileged mode or docker.sock mounts, and exposed ports as applicable.",
+  "task_file_suffixes": ["dockerfile", "containerfile", ".dockerfile", ".yml", ".yaml"]
+}

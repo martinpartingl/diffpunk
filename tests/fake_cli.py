@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Simulated local CLI stub for offline testing of Codex and Antigravity adapters."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def extract_prompt(name: str, args: list[str]) -> str:
+    if name == 'codex':
+        return sys.stdin.read()
+    for flag in ('--print', '-p'):
+        if flag in args:
+            return args[args.index(flag) + 1]
+    raise SystemExit(9)
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    name = Path(sys.argv[0]).name
+    if '--help' in args:
+        print(
+            '--json --sandbox --output-last-message --model --config '
+            '--output-format --effort --mode --print'
+        )
+        sys.exit(0)
+    if '--version' in args:
+        if os.environ.get('FAKE_MODE') == 'version-warn':
+            print('WARNING: diagnostic notice on stderr', file=sys.stderr)
+            print(f'{name} fake 1.0\nextra diagnostic line')
+        else:
+            print(f'{name} fake 1.0')
+        sys.exit(0)
+
+    prompt = extract_prompt(name, args)
+    role = prompt.split('DiffPunk role: ', 1)[1].split('.', 1)[0]
+    mode = os.environ.get('FAKE_MODE', 'ok')
+
+    if mode == 'exit' and role == 'reviewer':
+        sys.exit(7)
+    if mode == 'deny' and role == 'reviewer':
+        print('permission denied', file=sys.stderr)
+    if mode == 'benign-stderr' and role == 'reviewer':
+        print('debug: unit test test_access_denied passed cleanly', file=sys.stderr)
+
+    if name == 'agy' and role in ('reviewer', 'documentation', 'mr-reviewer'):
+        if mode in ('bash-denied', 'structured-denial') and role == 'reviewer':
+            denied_text = (
+                '' if mode == 'bash-denied' else json.dumps({'verdict': 'PASS', 'findings': []})
+            )
+            if mode == 'bash-denied':
+                print(
+                    'a tool required the "command" permission and was auto-denied',
+                    file=sys.stderr,
+                )
+            print(
+                json.dumps({
+                    'status': 'SUCCESS',
+                    'response': denied_text,
+                    'denied_actions': [{'action': 'command', 'display_name': 'Bash'}],
+                })
+            )
+            sys.exit(0)
+        if mode == 'review-no-shell':
+            if (
+                'Do not call Bash' not in prompt
+                or 'built-in read-only file inspection' not in prompt
+                or 'approved local validation commands on this exact candidate successfully'
+                not in prompt
+            ):
+                sys.exit(8)
+
+    if role == 'implementer':
+        parity = Path('parity.py')
+        if mode == 'badtest':
+            text_now = parity.read_text(encoding='utf-8')
+            parity.write_text(
+                'def is_even(n):\n    return False\n'
+                if 'False' not in text_now
+                else 'def is_even(n):\n    return None\n',
+                encoding='utf-8',
+            )
+        elif mode == 'repair' and 'Repair feedback:\nTests failed' not in prompt:
+            parity.write_text('def is_even(n):\n    return False\n', encoding='utf-8')
+        elif mode == 'outscope':
+            Path('extra.py').write_text('bad', encoding='utf-8')
+        else:
+            parity.write_text('def is_even(n):\n    return n % 2 == 0\n', encoding='utf-8')
+        text = ('SCOPE_REQUIRED: README.md needs a CLI example'
+                if mode == 'scope-implementer' else 'Implemented.')
+    elif role in ('reviewer', 'documentation', 'mr-reviewer'):
+        if mode == 'editreview' and role == 'reviewer':
+            Path('parity.py').write_text('changed', encoding='utf-8')
+        if mode == 'invalid' and role == 'reviewer':
+            text = 'not json'
+        elif mode == 'dup-verdict' and role == 'reviewer':
+            text = '{"verdict":"FAIL","verdict":"PASS","findings":[]}'
+        elif mode == f'scope-{role}':
+            text = json.dumps({'verdict': 'SCOPE_REQUIRED', 'findings': ['Update README.md']})
+        elif mode == 'review-fail' and role == 'reviewer':
+            text = json.dumps({
+                'verdict': 'FAIL',
+                'findings': ['Independent review found a regression'],
+            })
+        else:
+            text = json.dumps({'verdict': 'PASS', 'findings': []})
+    elif role == 'test-strategist':
+        text = 'Negative odd input: expect False; inspect test_parity.py.'
+    else:
+        text = 'Plan: implement parity, validate three cases.'
+
+    if name == 'codex':
+        out_path = Path(args[args.index('--output-last-message') + 1])
+        out_path.write_text(text, encoding='utf-8')
+        if mode == 'codex-nondict':
+            print('["unexpected-json-array"]')
+        event: dict[str, object] = {'type': 'turn.completed', 'usage': {'input_tokens': 42}}
+        if mode == 'codex-model':
+            event['model'] = 'codex-reported-v1'
+        print(json.dumps(event))
+    else:
+        print(
+            json.dumps({
+                'status': 'SUCCESS',
+                'response': text,
+                'usage': {'input_tokens': 42, 'thinking_tokens': 7, 'cache_read_tokens': 0},
+                'model': 'fake-model',
+            })
+        )
+
+
+if __name__ == '__main__':
+    main()

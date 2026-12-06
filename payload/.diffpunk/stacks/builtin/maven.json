@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "maven",
+  "display_name": "Maven",
+  "priority": 46,
+  "manifest_files": ["pom.xml"],
+  "path_prefixes": ["mvnw", "mvnw.cmd", ".mvn/"],
+  "path_contains": ["/mvnw", "/mvnw.cmd", "/.mvn/"],
+  "security_manifest_files": [
+    "pom.xml",
+    "mvnw",
+    "mvnw.cmd",
+    "maven-wrapper.properties",
+    "extensions.xml"
+  ],
+  "security_path_patterns": [
+    "(^|/)pom\\.xml$",
+    "(^|/)\\.mvn/"
+  ],
+  "security_task_patterns": [
+    "\\b(dependency|dependencies|plugin|repository|repositories|bom|parent pom|snapshot|maven wrapper|mvnw)\\b"
+  ],
+  "sensitive_code_suffixes": [".xml"],
+  "sensitive_code_patterns": [
+    "<url>\\s*http://",
+    "<allowInsecureProtocol>\\s*true\\s*</allowInsecureProtocol>"
+  ],
+  "review_guidance": "Inspect Maven POM dependency/plugin version pinning, transitive conflicts, HTTPS-only repository URLs, plugin execution phases, and multi-module reactor impacts as applicable.",
+  "analyzer_hook": "jvm_wrapper",
+  "mr_review_guidance": "Check consumer Java/toolchain compatibility, published artifacts and parent or BOM version ordering."
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "python",
+  "extends": "python",
+  "security_manifest_files": [
+    "poetry.lock",
+    "requirements-prod.txt"
+  ],
+  "sensitive_code_patterns": [
+    "\\bsubprocess\\.Popen\\s*\\("
+  ],
+  "review_guidance": "Also verify project-specific async lifecycle, database session cleanup, and strict input validation.",
+  "checks": [
+    {
+      "manifest": "pyproject.toml",
+      "label": "test",
+      "argv": ["uv", "run", "pytest"],
+      "basis": "declared"
+    },
+    {
+      "manifest": "pyproject.toml",
+      "label": "lint",
+      "argv": ["uv", "run", "ruff", "check", "."],
+      "basis": "declared"
+    }
+  ]
+}

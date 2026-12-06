@@ -1,0 +1,149 @@
+"""Configuration loading, validation, and atomic persistence."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import local_state
+import providers
+import router
+
+CONFIG_LIMIT = 512 * 1024
+VALID_PROFILES = frozenset({'mixed', 'single', 'custom', 'codex-only', 'antigravity-only'})
+DEFAULT_PAIR = {'implementer': 'codex', 'reviewer': 'antigravity'}
+
+
+def validate_config(
+    cfg: Any,
+    registry: providers.ProviderRegistry | None = None,
+) -> dict[str, Any]:
+    if not isinstance(cfg, dict):
+        raise local_state.Block('Invalid config')
+    if type(cfg.get('enabled')) is not bool:
+        raise local_state.Block('Invalid config')
+    profile = cfg.get('profile')
+    if not isinstance(profile, str) or (
+        profile not in VALID_PROFILES
+        and not (
+            profile.endswith('-only')
+            and (
+                registry.has(profile.removesuffix('-only'))
+                if registry is not None
+                else bool(local_state.IDENTIFIER_RE.fullmatch(profile.removesuffix('-only')))
+            )
+        )
+    ):
+        raise local_state.Block('Invalid config')
+    if type(cfg.get('max_repairs')) is not int or not 0 <= cfg['max_repairs'] <= 3:
+        raise local_state.Block('max_repairs must be 0..3')
+    if type(cfg.get('timeout_seconds')) is not int or not 10 <= cfg['timeout_seconds'] <= 3600:
+        raise local_state.Block('timeout_seconds must be 10..3600')
+    roles = cfg.get('roles')
+    if not isinstance(roles, dict) or set(roles) != set(local_state.ROLES):
+        raise local_state.Block('Unknown or missing role')
+    for setting in roles.values():
+        if not isinstance(setting, dict) or set(setting) != {'provider', 'model', 'effort'}:
+            raise local_state.Block('Invalid role configuration')
+        provider_name = setting['provider']
+        if not isinstance(provider_name, str) or (
+            not registry.has(provider_name)
+            if registry is not None
+            else not local_state.IDENTIFIER_RE.fullmatch(provider_name)
+        ):
+            raise local_state.Block(f'Unknown provider: {provider_name}')
+        model = setting['model']
+        if model is not None and (
+            not isinstance(model, str)
+            or not local_state.TOKEN_RE.fullmatch(model)
+            or model == 'default'
+        ):
+            raise local_state.Block('Invalid model ID')
+        effort = setting['effort']
+        if effort is not None:
+            if registry is not None:
+                if effort not in registry.supported_efforts(provider_name):
+                    raise local_state.Block('Invalid effort for provider')
+            elif not isinstance(effort, str) or not local_state.TOKEN_RE.fullmatch(effort):
+                raise local_state.Block('Invalid effort for provider')
+
+    router.validate_routing(cfg, registry, structural_only=registry is None)
+    if cfg.setdefault('automation', 'manual') not in ('manual', 'auto'):
+        raise local_state.Block('Automation must be manual or auto')
+    return cfg
+
+
+def load_config(
+    cfg_path: Path,
+    registry: providers.ProviderRegistry | None = None,
+) -> dict[str, Any]:
+    """Load and validate config; pass registry=None for structural check without loading custom providers."""
+    try:
+        raw = local_state.read_file(cfg_path, CONFIG_LIMIT)
+        cfg = local_state.decode_json(raw)
+    except (OSError, ValueError) as exc:
+        raise local_state.Block(f'Unsafe/missing config: {exc}') from exc
+    return validate_config(cfg, registry)
+
+
+def save_config(cfg_path: Path, cfg: dict[str, Any]) -> None:
+    local_state.write_json(
+        cfg_path,
+        cfg,
+        replace=True,
+        limit=CONFIG_LIMIT,
+        mode=0o644,
+        indent=2,
+    )
+
+
+def apply_single_profile(
+    cfg: dict[str, Any],
+    provider_name: str,
+    registry: providers.ProviderRegistry,
+) -> str:
+    if not registry.has(provider_name):
+        raise local_state.Block(f'Unknown provider: {provider_name}')
+    for role_name, role_cfg in cfg['roles'].items():
+        if role_cfg['provider'] != provider_name:
+            role_cfg.update(provider=provider_name, model=None, effort=None)
+            for tier_map in cfg['routing']['tiers'].values():
+                tier_map.pop(role_name, None)
+    profile_name = f'{provider_name}-only'
+    cfg['profile'] = profile_name
+    cfg['routing'].pop('pair', None)
+    return profile_name
+
+
+def apply_pair_profile(
+    cfg: dict[str, Any],
+    implementer_provider: str,
+    reviewer_provider: str,
+    registry: providers.ProviderRegistry,
+    *,
+    profile_name: str = 'mixed',
+) -> str:
+    for name in (implementer_provider, reviewer_provider):
+        if not registry.has(name):
+            raise local_state.Block(f'Unknown provider: {name}')
+    if implementer_provider == reviewer_provider:
+        raise local_state.Block('Pair profile requires two distinct providers')
+    assignments = {
+        'architect': implementer_provider,
+        'implementer': implementer_provider,
+        'test-strategist': implementer_provider,
+        'reviewer': reviewer_provider,
+        'documentation': reviewer_provider,
+        'mr-reviewer': reviewer_provider,
+    }
+    for role_name, role_cfg in cfg['roles'].items():
+        target = assignments[role_name]
+        if role_cfg['provider'] != target:
+            role_cfg.update(provider=target, model=None, effort=None)
+            for tier_map in cfg['routing']['tiers'].values():
+                tier_map.pop(role_name, None)
+    cfg['profile'] = profile_name
+    cfg['routing']['pair'] = {
+        'implementer': implementer_provider,
+        'reviewer': reviewer_provider,
+    }
+    return profile_name

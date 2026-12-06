@@ -1,0 +1,110 @@
+{
+  "enabled": false,
+  "automation": "manual",
+  "profile": "mixed",
+  "max_repairs": 2,
+  "timeout_seconds": 600,
+  "roles": {
+    "architect": {
+      "provider": "codex",
+      "model": null,
+      "effort": null
+    },
+    "implementer": {
+      "provider": "codex",
+      "model": null,
+      "effort": null
+    },
+    "reviewer": {
+      "provider": "antigravity",
+      "model": null,
+      "effort": null
+    },
+    "test-strategist": {
+      "provider": "codex",
+      "model": null,
+      "effort": null
+    },
+    "documentation": {
+      "provider": "antigravity",
+      "model": null,
+      "effort": null
+    },
+    "mr-reviewer": {
+      "provider": "antigravity",
+      "model": null,
+      "effort": null
+    }
+  },
+  "routing": {
+    "mode": "adaptive",
+    "max_ai_calls": 12,
+    "learning_enabled": true,
+    "pair": {
+      "implementer": "codex",
+      "reviewer": "antigravity"
+    },
+    "tiers": {
+      "economy": {
+        "architect": {
+          "effort": "low"
+        },
+        "implementer": {
+          "effort": "low"
+        },
+        "reviewer": {
+          "effort": "low"
+        },
+        "test-strategist": {
+          "effort": "low"
+        },
+        "documentation": {
+          "effort": "low"
+        },
+        "mr-reviewer": {
+          "effort": "low"
+        }
+      },
+      "balanced": {
+        "architect": {
+          "effort": "medium"
+        },
+        "implementer": {
+          "effort": "medium"
+        },
+        "reviewer": {
+          "effort": "medium"
+        },
+        "test-strategist": {
+          "effort": "medium"
+        },
+        "documentation": {
+          "effort": "medium"
+        },
+        "mr-reviewer": {
+          "effort": "medium"
+        }
+      },
+      "quality": {
+        "architect": {
+          "effort": "high"
+        },
+        "implementer": {
+          "effort": "high"
+        },
+        "reviewer": {
+          "effort": "high"
+        },
+        "test-strategist": {
+          "effort": "high"
+        },
+        "documentation": {
+          "effort": "high"
+        },
+        "mr-reviewer": {
+          "effort": "high"
+        }
+      }
+    }
+  }
+}

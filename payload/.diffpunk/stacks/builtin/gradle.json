@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "gradle",
+  "display_name": "Gradle",
+  "priority": 48,
+  "file_suffixes": [".gradle", ".gradle.kts"],
+  "manifest_files": [
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "gradlew"
+  ],
+  "path_prefixes": [
+    "gradle.properties",
+    "gradlew.bat",
+    "gradle/",
+    "buildsrc/"
+  ],
+  "path_contains": [
+    "/gradle.properties",
+    "/gradlew.bat",
+    "/gradle/wrapper/",
+    "/gradle/libs.versions.toml",
+    "/buildsrc/"
+  ],
+  "security_manifest_files": [
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "gradle.properties",
+    "gradlew",
+    "gradlew.bat",
+    "libs.versions.toml",
+    "gradle-wrapper.properties",
+    "verification-metadata.xml"
+  ],
+  "security_path_patterns": [
+    "\\.gradle(?:\\.kts)?$",
+    "(^|/)gradle/wrapper/",
+    "(^|/)libs\\.versions\\.toml$"
+  ],
+  "security_task_patterns": [
+    "\\b(gradle|version catalog|dependency|dependencies|signing|keystore|repository|repositories|plugin|buildsrc|wrapper)\\b"
+  ],
+  "sensitive_code_suffixes": [".gradle", ".kts", ".properties"],
+  "sensitive_code_patterns": [
+    "allowInsecureProtocol\\s*[=(]\\s*true",
+    "signingConfigs\\s*\\{"
+  ],
+  "review_guidance": "Inspect Gradle build scripts, version catalogs (libs.versions.toml), plugin/dependency pinning, HTTPS repository configuration, configuration-cache safety, and signing or secret handling as applicable.",
+  "analyzer_hook": "jvm_wrapper",
+  "mr_review_guidance": "Check wrapper, plugin and JVM compatibility for consumers and reproducible publication."
+}

@@ -1,0 +1,42 @@
+# AI Providers & Custom Adapters
+
+DiffPunk is provider-agnostic. All CLI coding agents implement the `ProviderAdapter` protocol defined in [payload/.diffpunk/providers/base.py](../payload/.diffpunk/providers/base.py).
+
+List discovered providers and their `supported_efforts`:
+
+```bash
+python3 .diffpunk/diffpunk.py providers
+python3 .diffpunk/diffpunk.py doctor
+```
+
+## Built-in Providers
+
+| Provider | Executable | Supported Efforts | Invocation Summary | Notes |
+|---|---|---|---|---|
+| `codex` | `codex` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | `codex exec --json --sandbox <workspace-write\|read-only> --output-last-message <file>` (prompt via `stdin`) | Effort passed via `--config model_reasoning_effort="..."`. Availability of `none`/`minimal`/`xhigh` depends on CLI version and model. |
+| `antigravity` | `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `agy --sandbox --mode=<accept-edits\|plan> --output-format json --print <prompt>` | Enforces a safe `argv` prompt byte guard (`100 KiB` on Linux, `256 KiB` on macOS) and fails closed on structured or stderr permission denials. Availability of `xhigh`/`max` depends on model. |
+
+## Adding a Custom Provider Adapter (e.g., Claude Code, Gemini CLI)
+
+1. Copy `.diffpunk/providers/_template.py.example` to `.diffpunk/providers/custom/<name>.py`.
+   - For hyphenated provider IDs (such as `my-agent`), name the file with underscores (`my_agent.py`) so Python can import it cleanly.
+   - Built-in provider IDs (`codex`, `antigravity`) cannot be overridden.
+2. Implement `ProviderAdapter` and expose `get_adapter()`:
+   - `name: str` — lowercase identifier (`^[a-z][a-z0-9-]{0,31}$`)
+   - `executable: str` — CLI binary name on `PATH`
+   - `supported_efforts: frozenset[str]` — allowed effort tokens for config/CLI validation
+   - `check_cli() -> str` — verify binary availability, required flags, and return a version string
+   - `build_invocation(*, role, writable, model, effort, prompt, answer_path) -> ProviderInvocation`
+   - `parse_response(log_dir: Path) -> ProviderResult`
+   - `review_prompt_addendum(*, tests_verified_count: int | None) -> str`
+3. Verify discovery:
+   ```bash
+   python3 .diffpunk/diffpunk.py providers
+   ```
+4. Assign it to any role or pair profile:
+   ```bash
+   python3 .diffpunk/diffpunk.py profile pair claude codex
+   python3 .diffpunk/diffpunk.py role implementer --provider claude
+   ```
+
+Custom adapters under `.diffpunk/providers/custom/` are preserved across `install.py --upgrade` and are imported selectively only when referenced by your configuration or CLI command (informational commands never execute unused custom provider modules).

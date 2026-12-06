@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "nodejs",
+  "display_name": "Node.js backend",
+  "priority": 29,
+  "analyzer_hook": "node_server",
+  "sensitive_code_suffixes": [".ts", ".tsx", ".jsx", ".js", ".mjs", ".cjs", ".vue", ".svelte", ".astro", ".mts", ".cts"],
+  "sensitive_code_patterns": ["\\bchild_process\\b"],
+  "manifest_files": [".nvmrc", ".node-version"],
+  "review_guidance": "Check server request validation, stream backpressure, event-loop blocking and shutdown behavior."
+}

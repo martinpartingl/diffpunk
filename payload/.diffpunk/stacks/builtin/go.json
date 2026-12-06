@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "go",
+  "display_name": "Go",
+  "priority": 65,
+  "file_suffixes": [".go"],
+  "manifest_files": ["go.mod", "go.sum", "go.work"],
+  "security_manifest_files": ["go.mod", "go.sum", "go.work", "go.work.sum"],
+  "sensitive_code_suffixes": [".go"],
+  "sensitive_code_patterns": [
+    "\\bunsafe\\.Pointer\\b",
+    "\\bexec\\.Command(?:Context)?\\s*\\(",
+    "\\bcrypto/md5\\b|\\bcrypto/sha1\\b"
+  ],
+  "review_guidance": "Inspect Go error handling, context cancellation, goroutine lifecycle/races, and external command or unsafe pointer usage.",
+  "checks": [
+    {
+      "manifest": "go.mod",
+      "label": "test",
+      "argv": ["go", "test", "./..."],
+      "basis": "convention"
+    },
+    {
+      "manifest": "go.mod",
+      "label": "vet",
+      "argv": ["go", "vet", "./..."],
+      "basis": "convention"
+    }
+  ]
+}

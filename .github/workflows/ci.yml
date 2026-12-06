@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.13"]
+        include:
+          # Python 3.9 is EOL and unavailable on Ubuntu 26.04 (ubuntu-latest);
+          # keep 3.9 runtime coverage on macOS (plus ruff/mypy py39 checks).
+          - os: macos-latest
+            python-version: "3.9"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run offline regression suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Build and verify standalone release archive
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          VERSION="$(python3 -c "import sys; sys.path.insert(0, 'tools'); import build_release; print(build_release.get_version())")"
+          python3 tools/build_release.py --output "${{ runner.temp }}/diffpunk-${VERSION}.zip"
+          python3 -m zipfile -e "${{ runner.temp }}/diffpunk-${VERSION}.zip" "${{ runner.temp }}/unpacked"
+          cd "${{ runner.temp }}/unpacked/diffpunk-${VERSION}"
+          python3 -m unittest discover -s tests -p "test_tools.py" -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned dev linters
+        run: pip install ruff==0.8.6 mypy==1.14.1
+
+      - name: Ruff lint check (including payload/.diffpunk)
+        run: ruff check .
+
+      - name: Mypy type check
+        run: mypy payload/.diffpunk install.py create_smoke.py tools/

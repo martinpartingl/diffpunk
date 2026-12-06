@@ -1,0 +1,58 @@
+{
+  "roles": {
+    "architect": {
+      "provider": "codex",
+      "base": { "model": "gpt-6.2-astra", "effort": "medium" },
+      "tiers": {
+        "economy": { "model": "gpt-6.2-sol", "effort": "low" },
+        "balanced": { "model": "gpt-6.2-astra", "effort": "medium" },
+        "quality": { "model": "gpt-6.2-astra", "effort": "high" }
+      }
+    },
+    "implementer": {
+      "provider": "codex",
+      "base": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "tiers": {
+        "economy": { "model": "gpt-6.2-sol", "effort": "low" },
+        "balanced": { "model": "gpt-6.2-sol", "effort": "medium" },
+        "quality": { "model": "gpt-6.2-astra", "effort": "high" }
+      }
+    },
+    "test-strategist": {
+      "provider": "codex",
+      "base": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "tiers": {
+        "economy": { "model": "gpt-6.2-sol", "effort": "low" },
+        "balanced": { "model": "gpt-6.2-sol", "effort": "medium" },
+        "quality": { "model": "gpt-6.2-sol", "effort": "high" }
+      }
+    },
+    "reviewer": {
+      "provider": "antigravity",
+      "base": { "model": "gemini-4-neon-medium", "effort": null },
+      "tiers": {
+        "economy": { "model": "gemini-4-neon-low", "effort": null },
+        "balanced": { "model": "gemini-4-neon-medium", "effort": null },
+        "quality": { "model": "gemini-4-neon-medium", "effort": null }
+      }
+    },
+    "documentation": {
+      "provider": "antigravity",
+      "base": { "model": "gemini-4-hydrogen-medium", "effort": null },
+      "tiers": {
+        "economy": { "model": "gemini-4-hydrogen-low", "effort": null },
+        "balanced": { "model": "gemini-4-hydrogen-medium", "effort": null },
+        "quality": { "model": "gemini-4-neon-medium", "effort": null }
+      }
+    },
+    "mr-reviewer": {
+      "provider": "antigravity",
+      "base": { "model": "gemini-4-neon-high", "effort": null },
+      "tiers": {
+        "economy": { "model": "gemini-4-neon-medium", "effort": null },
+        "balanced": { "model": "gemini-4-neon-high", "effort": null },
+        "quality": { "model": "gemini-4-carbon-high", "effort": null }
+      }
+    }
+  }
+}

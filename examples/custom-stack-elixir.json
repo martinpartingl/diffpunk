@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "elixir",
+  "display_name": "Elixir",
+  "file_suffixes": [".ex", ".exs"],
+  "manifest_files": ["mix.exs"],
+  "security_manifest_files": ["mix.exs", "mix.lock"],
+  "review_guidance": "Inspect supervision, restart behavior, and error propagation across processes.",
+  "checks": [
+    {"manifest": "mix.exs", "label": "test", "argv": ["mix", "test"], "basis": "convention"}
+  ]
+}

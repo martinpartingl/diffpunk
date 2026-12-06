@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "sql-migrations",
+  "display_name": "SQL & Migrations",
+  "priority": 75,
+  "file_suffixes": [".sql"],
+  "manifest_files": [
+    "flyway.conf",
+    "liquibase.properties",
+    "alembic.ini"
+  ],
+  "path_contains": [
+    "/db/migration/",
+    "/db/changelog/",
+    "/migrations/",
+    "/alembic/versions/"
+  ],
+  "security_manifest_files": [
+    "flyway.conf",
+    "liquibase.properties",
+    "alembic.ini"
+  ],
+  "quality_task_patterns": [
+    "\\b(migration|migrations|schema change|drop table|drop column|alter table|backfill|table lock|rollback)\\b"
+  ],
+  "sensitive_code_suffixes": [".sql"],
+  "sensitive_code_patterns": [
+    "(?i)\\bDROP\\s+(?:TABLE|DATABASE|SCHEMA|COLUMN)\\b",
+    "(?i)\\bTRUNCATE\\s+TABLE\\b",
+    "(?i)\\bGRANT\\s+ALL\\b"
+  ],
+  "review_guidance": "Inspect SQL and database migrations for backwards compatibility, destructive DDL, table-locking or downtime impact, index safety, transaction/rollback behavior, and least-privilege grants as applicable.",
+  "mr_review_guidance": "Check deploy ordering, old application compatibility, backfill requirements and rollback feasibility."
+}

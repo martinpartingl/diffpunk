@@ -1,0 +1,90 @@
+"""Template for adding a custom CLI provider adapter.
+
+Copy this file to `.diffpunk/providers/custom/<provider_name>.py` (without the
+leading underscore) and adjust the executable, CLI flags, and response parser.
+Files under `.diffpunk/providers/custom/` are preserved across upgrades.
+
+Example below sketches a non-interactive Claude Code CLI (`claude`) adapter.
+Verify the exact CLI flags and JSON schema against your installed binary before
+enabling it in production workflows.
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import local_state
+from providers import ProviderInvocation, ProviderResult
+
+
+RESPONSE_LIMIT = 16 * 1024 * 1024
+
+
+class ExampleClaudeAdapter:
+    name = 'claude'
+    executable = 'claude'
+    supported_efforts = frozenset({'low', 'medium', 'high'})
+
+    def check_cli(self) -> str:
+        if not shutil.which(self.executable):
+            raise local_state.Block(f'{self.executable} not installed / not on PATH')
+        version = subprocess.run(
+            [self.executable, '--version'],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        if version.returncode:
+            raise local_state.Block(f'{self.executable} --version failed')
+        return (version.stdout + version.stderr).strip()
+
+    def build_invocation(
+        self,
+        *,
+        role: str,
+        writable: bool,
+        model: str | None,
+        effort: str | None,
+        prompt: str,
+        answer_path: Path,
+    ) -> ProviderInvocation:
+        del role, answer_path
+        cmd = [
+            self.executable,
+            '--print',
+            '--output-format',
+            'json',
+            '--permission-mode',
+            'acceptEdits' if writable else 'plan',
+        ]
+        if model:
+            cmd.extend(['--model', model])
+        if effort:
+            cmd.extend(['--effort', effort])
+        return ProviderInvocation(argv=cmd, stdin=prompt, logged_argv=list(cmd))
+
+    def parse_response(self, log_dir: Path) -> ProviderResult:
+        raw = local_state.read_file(log_dir / 'stdout', RESPONSE_LIMIT)
+        obj = local_state.decode_json(raw)
+        if not isinstance(obj, dict) or obj.get('is_error'):
+            raise local_state.Block('Provider returned an error response')
+        text = obj.get('result', '')
+        if not isinstance(text, str) or not text.strip():
+            raise local_state.Block('Empty agent response')
+        usage = obj.get('usage') if isinstance(obj.get('usage'), dict) else None
+        model = obj.get('model') if isinstance(obj.get('model'), str) else None
+        return ProviderResult(text=text, reported_model=model, usage=usage)
+
+    def review_prompt_addendum(self, *, tests_verified_count: int | None) -> str:
+        if tests_verified_count is None:
+            return ''
+        return (
+            f' The controller already ran all {tests_verified_count} approved local checks '
+            'on this exact candidate.'
+        )
+
+
+def get_adapter() -> ExampleClaudeAdapter:
+    return ExampleClaudeAdapter()

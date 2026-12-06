@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.13"]
+        include:
+          # Python 3.9 is EOL and unavailable on Ubuntu 26.04 (ubuntu-latest);
+          # keep 3.9 runtime coverage on macOS (plus ruff/mypy py39 checks).
+          - os: macos-latest
+            python-version: "3.9"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Validate SemVer tag matches repository version
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          sys.path.insert(0, 'tools')
+          import build_release
+
+          tag = os.environ['TAG_NAME']
+          if not re.fullmatch(r'v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)', tag):
+              raise SystemExit(f'Invalid SemVer tag: {tag!r} (expected vMAJOR.MINOR.PATCH)')
+          version = build_release.get_version()
+          build_release.verify_version_sync(version)
+          expected = f'v{version}'
+          if tag != expected:
+              raise SystemExit(f'Tag {tag!r} does not match VERSION {expected!r}')
+          print(f'Verified SemVer release tag {tag}')
+          PY
+
+      - name: Run offline regression suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s tests -v
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned dev linters
+        run: pip install ruff==0.8.6 mypy==1.14.1
+
+      - name: Ruff lint check (including payload/.diffpunk)
+        run: ruff check .
+
+      - name: Mypy type check
+        run: mypy payload/.diffpunk install.py create_smoke.py tools/
+
+  publish:
+    needs: [verify, lint]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build deterministic release archive and checksums
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          VERSION="$(python3 -c "import sys; sys.path.insert(0, 'tools'); import build_release; print(build_release.get_version())")"
+          python3 tools/build_release.py --output "dist/diffpunk-${VERSION}.zip"
+          python3 -m zipfile -e "dist/diffpunk-${VERSION}.zip" "${{ runner.temp }}/unpacked"
+          (cd "${{ runner.temp }}/unpacked/diffpunk-${VERSION}" && python3 -m unittest discover -s tests -p "test_tools.py" -v)
+          (cd dist && sha256sum "diffpunk-${VERSION}.zip" > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          gh release create "$TAG_NAME" \
+            "dist/diffpunk-${VERSION}.zip" \
+            "dist/SHA256SUMS.txt" \
+            --verify-tag \
+            --title "DiffPunk ${VERSION}" \
+            --generate-notes

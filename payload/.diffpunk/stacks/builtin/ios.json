@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "ios",
+  "display_name": "iOS / Apple Apps",
+  "priority": 52,
+  "file_suffixes": [
+    ".m",
+    ".mm",
+    ".storyboard",
+    ".xib",
+    ".podspec",
+    ".xcconfig",
+    ".xcprivacy"
+  ],
+  "manifest_files": ["podfile", "cartfile", "tuist.swift"],
+  "path_prefixes": [
+    "info.plist",
+    "privacyinfo.xcprivacy",
+    "podfile.lock",
+    "cartfile.resolved",
+    "fastfile",
+    "fastlane/"
+  ],
+  "path_contains": [
+    "/info.plist",
+    "/privacyinfo.xcprivacy",
+    "/podfile.lock",
+    "/cartfile.resolved",
+    "/fastfile",
+    "/fastlane/",
+    ".xcassets/",
+    ".lproj/"
+  ],
+  "security_manifest_files": [
+    "info.plist",
+    "privacyinfo.xcprivacy",
+    "podfile",
+    "podfile.lock",
+    "cartfile",
+    "cartfile.resolved",
+    ".xcconfig",
+    "fastfile"
+  ],
+  "security_path_patterns": [
+    "(^|/)info\\.plist$",
+    "(^|/)privacyinfo\\.xcprivacy$",
+    "\\.xcconfig$"
+  ],
+  "security_task_patterns": [
+    "\\b(keychain|ats|apptransportsecurity|biometric|faceid|touchid|localauthentication|url scheme|universal link|wkwebview|privacy manifest|app groups?)\\b"
+  ],
+  "quality_task_patterns": [
+    "\\b(coredata|swiftdata|background task|push notification|apns|storekit|in-app purchase|uikit|swiftui)\\b"
+  ],
+  "sensitive_code_suffixes": [".swift", ".m", ".mm", ".plist"],
+  "sensitive_code_patterns": [
+    "NSAllowsArbitraryLoads",
+    "kSecAttrAccessibleAlways(?:ThisDeviceOnly)?",
+    "\\bevaluateJavaScript\\s*\\(",
+    "URLCredential\\s*\\(\\s*trust:",
+    "\\bSecTrustEvaluate(?:WithError)?\\s*\\("
+  ],
+  "ui_suffixes": [".storyboard", ".xib"],
+  "review_guidance": "Inspect iOS lifecycle, MainActor/main-thread UI updates, retain cycles, Keychain accessibility, Info.plist/ATS permissions, PrivacyInfo declarations, WKWebView boundaries, and minimum iOS deployment target compatibility as applicable.",
+  "task_file_suffixes": [".swift", ".m", ".mm", ".plist"],
+  "analyzer_hook": "apple_project"
+}

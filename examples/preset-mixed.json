@@ -1,0 +1,52 @@
+{
+  "roles": {
+    "architect": {
+      "provider": "codex",
+      "tiers": {
+        "economy": { "model": "your-fast-model", "effort": "low" },
+        "balanced": { "model": "your-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-strong-model", "effort": "high" }
+      }
+    },
+    "implementer": {
+      "provider": "codex",
+      "tiers": {
+        "economy": { "model": "your-fast-model", "effort": "low" },
+        "balanced": { "model": "your-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-strong-model", "effort": "high" }
+      }
+    },
+    "test-strategist": {
+      "provider": "codex",
+      "tiers": {
+        "economy": { "model": "your-fast-model", "effort": "low" },
+        "balanced": { "model": "your-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-strong-model", "effort": "high" }
+      }
+    },
+    "reviewer": {
+      "provider": "antigravity",
+      "tiers": {
+        "economy": { "model": "your-reviewer-fast-model", "effort": "low" },
+        "balanced": { "model": "your-reviewer-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-reviewer-strong-model", "effort": "max" }
+      }
+    },
+    "documentation": {
+      "provider": "antigravity",
+      "tiers": {
+        "economy": { "model": "your-reviewer-fast-model", "effort": "low" },
+        "balanced": { "model": "your-reviewer-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-reviewer-strong-model", "effort": "high" }
+      }
+    },
+    "mr-reviewer": {
+      "provider": "antigravity",
+      "tiers": {
+        "economy": { "model": "your-reviewer-fast-model", "effort": "low" },
+        "balanced": { "model": "your-reviewer-balanced-model", "effort": "medium" },
+        "quality": { "model": "your-reviewer-strong-model", "effort": "max" }
+      }
+    }
+  }
+}
