@@ -78,7 +78,7 @@ def validate_routing(
     for tier_roles in routing['tiers'].values():
         if not isinstance(tier_roles, dict) or set(tier_roles) - set(ROLES):
             raise ValueError('Unknown tier role')
-        for name, setting in tier_roles.items():
+        for setting in tier_roles.values():
             if not isinstance(setting, dict) or set(setting) - {'model', 'effort'}:
                 raise ValueError('Tier overrides only model/effort')
             model = setting.get('model')
@@ -87,13 +87,10 @@ def validate_routing(
                 not isinstance(model, str) or not TOKEN.fullmatch(model) or model == 'default'
             ):
                 raise ValueError('Invalid tier model')
-            role_provider = cfg['roles'][name]['provider']
-            if effort is not None:
-                if active_providers is not None:
-                    if effort not in active_providers.supported_efforts(role_provider):
-                        raise ValueError('Invalid tier effort')
-                elif not isinstance(effort, str) or not TOKEN.fullmatch(effort):
-                    raise ValueError('Invalid tier effort')
+            if effort is not None and (
+                not isinstance(effort, str) or not TOKEN.fullmatch(effort) or effort == 'default'
+            ):
+                raise ValueError('Invalid tier effort')
     return routing
 
 

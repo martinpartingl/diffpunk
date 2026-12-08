@@ -174,6 +174,8 @@ def main() -> None:
         )
         provider_registry = controller._load_providers_for_config(current, preset_providers)
         updated = apply_preset_to_config(controller, current, preset_roles, provider_registry)
+        for warning in controller.config_store.effort_warnings(updated, provider_registry):
+            print(f'WARNING: {warning}', file=sys.stderr)
         if current == updated:
             print('Project already matches the requested preset.')
             return

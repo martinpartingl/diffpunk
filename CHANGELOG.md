@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `max` and `ultra` to `CodexAdapter.supported_efforts` for newer OpenAI Codex models (such as `gpt-6.2-sol` and `gpt-6.2-astra`).
+
+### Changed
+
+- Relaxed `effort` checks against adapter `supported_efforts` from a hard block to an advisory warning in `role`, `doctor`, and `tools/apply_preset.py` (while keeping strict token syntax validation fail-closed), so future provider effort levels work immediately without requiring a DiffPunk release.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

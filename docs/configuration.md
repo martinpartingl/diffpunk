@@ -13,7 +13,7 @@ Project settings live in `.diffpunk/config.json` and are preserved across `insta
 | `timeout_seconds` | `600` | integer `10..3600` (per agent or test step) | edit `.diffpunk/config.json` |
 | `roles.<role>.provider` | `codex` (`architect`, `implementer`, `test-strategist`) / `antigravity` (`reviewer`, `documentation`, `mr-reviewer`) | any registered provider ID | `role <role> --provider <p>` or `profile` |
 | `roles.<role>.model` | `null` | model token string or `null` (CLI default) | `role <role> --model <id\|default>` |
-| `roles.<role>.effort` | `null` | provider `supported_efforts` or `null` (CLI default) | `role <role> --effort <lvl\|default>` |
+| `roles.<role>.effort` | `null` | effort token string (warns if outside adapter `supported_efforts`) or `null` (CLI default) | `role <role> --effort <lvl\|default>` |
 | `routing.mode` | `"adaptive"` | `"adaptive"`, `"economy"`, `"balanced"`, `"quality"`, `"classic"` | `mode <name>` |
 | `routing.max_ai_calls` | `12` | integer `1..50` (per-run AI call budget) | `budget <N>` |
 | `routing.learning_enabled` | `true` | `true` / `false` | `learning on\|off` |
@@ -38,11 +38,11 @@ Changing a role's provider resets that role's prior `model`/`effort` pins and ti
 
 By default, all roles leave `model: null` (using each CLI's own default model) and configure tier efforts as `economy: low`, `balanced: medium`, `quality: high` (base `effort: null` is used in `classic` mode).
 
-Built-in adapter `supported_efforts` (inspectable via `python3 .diffpunk/diffpunk.py providers`):
-- **`codex`:** `none`, `minimal`, `low`, `medium`, `high`, `xhigh`
+Built-in adapter known `supported_efforts` (inspectable via `python3 .diffpunk/diffpunk.py providers`):
+- **`codex`:** `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
 - **`antigravity`:** `low`, `medium`, `high`, `xhigh`, `max`
 
-> **Note:** DiffPunk validates `effort` statically against each adapter's `supported_efforts` allowlist; actual support for extreme levels (`none`, `minimal`, `xhigh`, `max`) depends on your installed CLI version and the selected model (`low`, `medium`, and `high` are the safest cross-model defaults).
+> **Note:** DiffPunk enforces strict token syntax on `effort` (rejecting unsafe characters or flag-like values), while checking against `supported_efforts` as an **advisory warning** in `role`, `doctor`, and `tools/apply_preset.py`. New provider effort levels work immediately without waiting for a DiffPunk release; actual support for each level (`none`, `minimal`, `xhigh`, `max`, `ultra`, etc.) is enforced by your installed provider CLI and selected model (`low`, `medium`, and `high` are the safest cross-model defaults).
 
 Role pinning commands:
 

@@ -353,3 +353,43 @@ class ToolsTests(WorkspaceFixture):
             ).stdout
         )
         self.assertEqual(src_roles, dst_roles)
+
+    def test_apply_preset_warns_on_unrecognized_effort_and_blocks_unsafe_effort(self) -> None:
+        future_preset = self.base / 'future-effort.json'
+        future_preset.write_text(
+            json.dumps({'roles': {'implementer': {'tiers': {'quality': {'effort': 'future-max'}}}}}),
+            encoding='utf-8',
+        )
+        preview = self.run_cmd(
+            sys.executable,
+            str(ROOT / 'tools/apply_preset.py'),
+            str(self.repo),
+            '--preset',
+            str(future_preset),
+        )
+        self.assertIn("WARNING: Unrecognized effort 'future-max'", preview.stderr)
+        applied = self.run_cmd(
+            sys.executable,
+            str(ROOT / 'tools/apply_preset.py'),
+            str(self.repo),
+            '--preset',
+            str(future_preset),
+            '--apply',
+        )
+        self.assertIn("WARNING: Unrecognized effort 'future-max'", applied.stderr)
+        cfg = json.loads(self.config.read_text(encoding='utf-8'))
+        self.assertEqual(cfg['routing']['tiers']['quality']['implementer']['effort'], 'future-max')
+
+        unsafe_preset = self.base / 'unsafe-effort.json'
+        unsafe_preset.write_text(
+            json.dumps({'roles': {'implementer': {'base': {'effort': '--bad'}}}}),
+            encoding='utf-8',
+        )
+        self.run_cmd(
+            sys.executable,
+            str(ROOT / 'tools/apply_preset.py'),
+            str(self.repo),
+            '--preset',
+            str(unsafe_preset),
+            ok=False,
+        )

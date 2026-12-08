@@ -270,21 +270,34 @@ class ProviderTests(WorkspaceFixture):
         self.assertEqual(reg.check_cli('counting', use_cache=False), 'counting 1.0')
         self.assertEqual(calls, 2)
 
-    def test_codex_accepts_none_effort_and_passes_explicit_config(self) -> None:
-        self.call('role', 'implementer', '--tier', 'economy', '--effort', 'none')
-        cfg = json.loads(self.config.read_text(encoding='utf-8'))
-        self.assertEqual(cfg['routing']['tiers']['economy']['implementer']['effort'], 'none')
-        self.call('role', 'reviewer', '--tier', 'economy', '--effort', 'none', ok=False)
+    def test_codex_accepts_none_max_ultra_and_warns_on_unrecognized_effort(self) -> None:
+        for effort in ('none', 'max', 'ultra'):
+            res = self.call('role', 'implementer', '--tier', 'economy', '--effort', effort)
+            self.assertEqual(res.stderr.strip(), '')
+            cfg = json.loads(self.config.read_text(encoding='utf-8'))
+            self.assertEqual(cfg['routing']['tiers']['economy']['implementer']['effort'], effort)
+
+        # Unrecognized but syntactically safe effort warns on stderr, keeps JSON stdout, and is flagged by doctor.
+        warned = self.call('role', 'reviewer', '--tier', 'economy', '--effort', 'future-tier')
+        self.assertEqual(json.loads(warned.stdout)['effort'], 'future-tier')
+        self.assertIn("WARNING: Unrecognized effort 'future-tier'", warned.stderr)
+        doc = self.call('doctor')
+        self.assertIn("WARNING: Unrecognized effort 'future-tier'", doc.stdout)
+
+        # Syntactically unsafe effort tokens remain fail-closed.
+        self.call('role', 'reviewer', '--tier', 'economy', '--effort', 'bad effort', ok=False)
+        self.call('role', 'reviewer', '--effort=--injected', ok=False)
 
         sys.path.insert(0, str(ROOT / 'payload/.diffpunk'))
         from providers.codex import CodexAdapter  # noqa: E402
 
-        inv = CodexAdapter().build_invocation(
-            role='implementer',
-            writable=True,
-            model=None,
-            effort='none',
-            prompt='hello',
-            answer_path=self.base / 'answer.txt',
-        )
-        self.assertIn('model_reasoning_effort="none"', inv.argv)
+        for effort in ('none', 'max', 'ultra'):
+            inv = CodexAdapter().build_invocation(
+                role='implementer',
+                writable=True,
+                model=None,
+                effort=effort,
+                prompt='hello',
+                answer_path=self.base / 'answer.txt',
+            )
+            self.assertIn(f'model_reasoning_effort="{effort}"', inv.argv)

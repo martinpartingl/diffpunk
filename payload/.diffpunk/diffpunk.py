@@ -281,14 +281,22 @@ def _handle_role(
                     tier_map.get(args.name, {}).pop(key, None)
     if role_cfg['model'] is not None and not local_state.TOKEN_RE.fullmatch(role_cfg['model']):
         raise Block('Invalid model ID')
-    if role_cfg['effort'] is not None and role_cfg['effort'] not in provider_registry.supported_efforts(
-        role_cfg['provider']
-    ):
+    if role_cfg['effort'] is not None and not local_state.TOKEN_RE.fullmatch(role_cfg['effort']):
         raise Block('Invalid effort')
     if args.provider:
         cfg['profile'] = 'custom'
     router.validate_routing(cfg, provider_registry)
     save_config(cfg)
+    if args.effort is not None and target.get('effort') is not None:
+        known = provider_registry.supported_efforts(role_cfg['provider'])
+        if target['effort'] not in known:
+            scope = f"tier '{args.tier}'" if args.tier else 'base'
+            print(
+                f"WARNING: Unrecognized effort {target['effort']!r} for role '{args.name}' "
+                f"({scope}, provider '{role_cfg['provider']}'; known: {', '.join(sorted(known))}). "
+                'It will still be passed to the provider CLI.',
+                file=sys.stderr,
+            )
     print(json.dumps(target))
 
 
@@ -553,6 +561,8 @@ def main() -> None:
                 except (Block, OSError, subprocess.SubprocessError) as exc:
                     errors.append(str(exc))
                     print('BLOCKED:', exc)
+            for warning in config_store.effort_warnings(cfg, provider_registry):
+                print('WARNING:', warning)
             print('Local flag/version checks only; authentication/model/tool access not verified.')
             if errors:
                 raise Block('Doctor failed')

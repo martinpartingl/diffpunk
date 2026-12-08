@@ -16,7 +16,16 @@ RESPONSE_LIMIT = 16 * 1024 * 1024
 class CodexAdapter:
     name = 'codex'
     executable = 'codex'
-    supported_efforts = frozenset({'none', 'minimal', 'low', 'medium', 'high', 'xhigh'})
+    supported_efforts = frozenset({
+        'none',
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+        'ultra',
+    })
 
     def check_cli(self) -> str:
         if not shutil.which(self.executable):

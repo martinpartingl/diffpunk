@@ -59,17 +59,46 @@ def validate_config(
         ):
             raise local_state.Block('Invalid model ID')
         effort = setting['effort']
-        if effort is not None:
-            if registry is not None:
-                if effort not in registry.supported_efforts(provider_name):
-                    raise local_state.Block('Invalid effort for provider')
-            elif not isinstance(effort, str) or not local_state.TOKEN_RE.fullmatch(effort):
-                raise local_state.Block('Invalid effort for provider')
+        if effort is not None and (
+            not isinstance(effort, str)
+            or not local_state.TOKEN_RE.fullmatch(effort)
+            or effort == 'default'
+        ):
+            raise local_state.Block('Invalid effort for provider')
 
     router.validate_routing(cfg, registry, structural_only=registry is None)
     if cfg.setdefault('automation', 'manual') not in ('manual', 'auto'):
         raise local_state.Block('Automation must be manual or auto')
     return cfg
+
+
+def effort_warnings(
+    cfg: dict[str, Any],
+    registry: providers.ProviderRegistry,
+) -> list[str]:
+    """Return advisory warnings for syntactically valid efforts not in an adapter's known set."""
+    warnings: list[str] = []
+    for role in local_state.ROLES:
+        role_cfg = cfg['roles'][role]
+        provider_name = role_cfg['provider']
+        known = registry.supported_efforts(provider_name)
+        known_text = ', '.join(sorted(known))
+        base_effort = role_cfg.get('effort')
+        if isinstance(base_effort, str) and base_effort not in known:
+            warnings.append(
+                f"Unrecognized effort {base_effort!r} for role '{role}' "
+                f"(base, provider '{provider_name}'; known: {known_text}). "
+                'It will still be passed to the provider CLI.'
+            )
+        for tier_name in local_state.TIERS:
+            tier_effort = cfg['routing']['tiers'].get(tier_name, {}).get(role, {}).get('effort')
+            if isinstance(tier_effort, str) and tier_effort not in known:
+                warnings.append(
+                    f"Unrecognized effort {tier_effort!r} for role '{role}' "
+                    f"(tier '{tier_name}', provider '{provider_name}'; known: {known_text}). "
+                    'It will still be passed to the provider CLI.'
+                )
+    return warnings
 
 
 def load_config(

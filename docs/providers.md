@@ -13,7 +13,7 @@ python3 .diffpunk/diffpunk.py doctor
 
 | Provider | Executable | Supported Efforts | Invocation Summary | Notes |
 |---|---|---|---|---|
-| `codex` | `codex` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | `codex exec --json --sandbox <workspace-write\|read-only> --output-last-message <file>` (prompt via `stdin`) | Effort passed via `--config model_reasoning_effort="..."`. Availability of `none`/`minimal`/`xhigh` depends on CLI version and model. |
+| `codex` | `codex` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` | `codex exec --json --sandbox <workspace-write\|read-only> --output-last-message <file>` (prompt via `stdin`) | Effort passed via `--config model_reasoning_effort="..."`. Availability of `none`/`minimal`/`xhigh`/`max`/`ultra` depends on CLI version and model. |
 | `antigravity` | `agy` | `low`, `medium`, `high`, `xhigh`, `max` | `agy --sandbox --mode=<accept-edits\|plan> --output-format json --print <prompt>` | Enforces a safe `argv` prompt byte guard (`100 KiB` on Linux, `256 KiB` on macOS) and fails closed on structured or stderr permission denials. Availability of `xhigh`/`max` depends on model. |
 
 ## Adding a Custom Provider Adapter (e.g., Claude Code, Gemini CLI)
@@ -24,7 +24,7 @@ python3 .diffpunk/diffpunk.py doctor
 2. Implement `ProviderAdapter` and expose `get_adapter()`:
    - `name: str` — lowercase identifier (`^[a-z][a-z0-9-]{0,31}$`)
    - `executable: str` — CLI binary name on `PATH`
-   - `supported_efforts: frozenset[str]` — allowed effort tokens for config/CLI validation
+   - `supported_efforts: frozenset[str]` — known effort tokens used for advisory warnings in `role`, `doctor`, and `apply_preset.py` (unrecognized syntactically safe tokens still pass through to the CLI)
    - `check_cli() -> str` — verify binary availability, required flags, and return a version string
    - `build_invocation(*, role, writable, model, effort, prompt, answer_path) -> ProviderInvocation`
    - `parse_response(log_dir: Path) -> ProviderResult`
