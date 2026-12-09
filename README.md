@@ -15,7 +15,7 @@ Nothing is installed into `$HOME/.codex`, `$HOME/.gemini`, `$HOME/.claude`, or `
 
 ## Requirements
 
-- macOS or Linux (POSIX)
+- macOS or Linux (POSIX). On **Windows**, run inside **WSL2** with the repository on the Linux filesystem (e.g., `~/projects/...`, not `/mnt/c/...`); native Windows (PowerShell / `cmd.exe`) is not supported because DiffPunk relies on POSIX `fcntl.flock`, `dir_fd`/`O_NOFOLLOW` guards, and process groups.
 - Python 3.9+ (standard library only — zero PyPI dependencies)
 - Git
 - One or more authenticated provider CLIs on `PATH` (e.g., `codex`, `agy`, or your custom adapter binary)
