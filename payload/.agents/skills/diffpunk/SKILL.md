@@ -14,7 +14,7 @@ Only activate for an explicit user request. Read `AGENTS.md` and relevant projec
 4. **Extensibility (`inspect`, `stacks`, `providers`):**
    - Run `inspect` on explicit request to scan committed Git `HEAD` into `.diffpunk/state/inspect/report.{md,json}`.
    - If the project uses a `report-only` technology, use `suggested_custom_stacks` in `report.json` to propose a declarative pack for `.diffpunk/stacks/custom/<tech>.json` and validate with `stacks --check` after user approval. To customize a built-in stack, prefer `"extends": "<id>"` in `.diffpunk/stacks/custom/<id>.json` (use `"replace_builtin": true` only when full replacement is explicitly requested).
-   - Use `providers` to inspect available CLI agent adapters.
+   - Use `providers` to inspect available CLI agent adapters and `preset list|show|use [--apply]` to manage named model/effort presets in `.diffpunk/presets/` (or pass `--preset <name>` / `--mode <mode>` on `plan`/`start` when requested for a single task).
 5. **Storage and history:**
    - Historical recommendations are advisory only; never change role settings without explicit approval.
    - Use `storage` and `cleanup --dry-run` before requesting approval for `cleanup --apply`.

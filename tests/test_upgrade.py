@@ -49,6 +49,11 @@ class UpgradeTests(WorkspaceFixture):
         custom_readme.write_text('# User edited custom README\n', encoding='utf-8')
         custom_prov = self.repo / '.diffpunk/providers/custom/README.md'
         custom_prov.write_text('# User edited custom provider notes\n', encoding='utf-8')
+        custom_preset = self.repo / '.diffpunk/presets/my-team.json'
+        custom_preset.write_text(
+            json.dumps({'roles': {'implementer': {'provider': 'codex', 'base': {'effort': 'high'}}}}),
+            encoding='utf-8',
+        )
 
         old_cfg = self.config.read_bytes()
         old_ls = (self.repo / '.diffpunk/local_state.py').read_bytes()
@@ -74,6 +79,7 @@ class UpgradeTests(WorkspaceFixture):
             custom_prov.read_text(encoding='utf-8'),
             '# User edited custom provider notes\n',
         )
+        self.assertTrue(custom_preset.exists())
         backup = next(self.state.glob('upgrade-backup-*'))
         self.assertEqual((backup / '.diffpunk/local_state.py').read_bytes(), old_ls)
 

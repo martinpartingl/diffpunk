@@ -836,6 +836,7 @@ def initialize_run(
     plan: dict[str, Any],
     mr_review: bool,
     cohort_key: str,
+    run_overrides: dict[str, Any] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Atomically initialize a run directory; cleans up staging folder on any failure."""
     run_id = uuid.uuid4().hex[:12]
@@ -876,6 +877,8 @@ def initialize_run(
             'learning_cohort': cohort_key,
             'learning_task_key': task_key,
         }
+        if run_overrides:
+            state_obj['run_overrides'] = dict(run_overrides)
         storage.remember(staging, state_obj, 'baseline')
         save_state(staging, state_obj)
         os.rename(staging, target)

@@ -24,6 +24,7 @@ PRESERVED_PATHS = frozenset({'.diffpunk/config.json'})
 PRESERVED_PREFIXES = (
     '.diffpunk/stacks/custom/',
     '.diffpunk/providers/custom/',
+    '.diffpunk/presets/',
 )
 
 

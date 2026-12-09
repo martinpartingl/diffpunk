@@ -9,6 +9,8 @@ import re
 import sqlite3
 import subprocess
 import sys
+from collections.abc import Iterable
+from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,7 @@ import git_ops  # noqa: E402
 import history  # noqa: E402
 import inspect_project  # noqa: E402
 import local_state  # noqa: E402
+import preset_store  # noqa: E402
 import providers  # noqa: E402
 import router  # noqa: E402
 import stacks  # noqa: E402
@@ -55,6 +58,23 @@ def _requested_custom_providers(
         referenced.update(val for val in pair.values() if isinstance(val, str))
     referenced.update(name for name in extra if name)
     return tuple(sorted(name for name in referenced if name not in BUILTIN_PROVIDERS))
+
+
+def _load_providers_for_names(names: Iterable[str]) -> providers.ProviderRegistry:
+    custom = tuple(
+        sorted(
+            {
+                name
+                for name in names
+                if name and name not in BUILTIN_PROVIDERS
+            }
+        )
+    )
+    return providers.load_registry(
+        BASE,
+        include_custom=False,
+        custom_names=custom if custom else None,
+    )
 
 
 def _load_providers_for_config(
@@ -160,6 +180,22 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument('--older-than', type=storage.duration, default='30d', metavar='AGE')
     q.add_argument('--keep-last', type=storage.retention, default=5, metavar='N')
 
+    q = sub.add_parser('preset', help='Manage named model/effort/provider presets in .diffpunk/presets/')
+    preset_sub = q.add_subparsers(dest='preset_cmd', required=True)
+    preset_sub.add_parser('list', help='List available project-local presets')
+    pshow = preset_sub.add_parser('show', help='Show JSON contents of a named preset')
+    pshow.add_argument('name')
+    psave = preset_sub.add_parser('save', help='Save current role/tier setup as a named preset')
+    psave.add_argument('name')
+    psave.add_argument('--description', help='Optional short description for preset list')
+    psave.add_argument('--force', action='store_true', help='Overwrite existing preset file')
+    puse = preset_sub.add_parser('use', help='Preview or apply a named preset or external preset file')
+    puse.add_argument('name', nargs='?', help='Preset name from .diffpunk/presets/<name>.json')
+    puse.add_argument('--file', type=Path, help='Path to an external preset JSON file')
+    puse.add_argument('--apply', action='store_true', help='Write preset changes to .diffpunk/config.json')
+    pdel = preset_sub.add_parser('delete', help='Delete a named preset from .diffpunk/presets/')
+    pdel.add_argument('name')
+
     for action in ('start', 'plan'):
         q = sub.add_parser(action)
         q.add_argument('--task', required=True)
@@ -175,6 +211,23 @@ def build_parser() -> argparse.ArgumentParser:
         )
         q.add_argument('--classification')
         q.add_argument('--interactive')
+        preset_override = q.add_mutually_exclusive_group()
+        preset_override.add_argument(
+            '--preset',
+            metavar='NAME',
+            help='Use a named preset from .diffpunk/presets/<NAME>.json for this run only',
+        )
+        preset_override.add_argument(
+            '--preset-file',
+            type=Path,
+            metavar='PATH',
+            help='Use an external preset JSON file for this run only',
+        )
+        q.add_argument(
+            '--mode',
+            choices=('adaptive', 'economy', 'balanced', 'quality', 'classic'),
+            help='Override routing.mode for this run only',
+        )
         q.add_argument('--design-ref', action='append', default=[])
         for flag in (
             '--test-strategy',
@@ -210,6 +263,11 @@ def _is_read_only(args: argparse.Namespace) -> bool:
         return True
     if args.cmd == 'cleanup' and not args.apply:
         return True
+    if args.cmd == 'preset':
+        if args.preset_cmd in ('list', 'show'):
+            return True
+        if args.preset_cmd == 'use' and not args.apply:
+            return True
     return args.cmd == 'automation' and args.value is None
 
 
@@ -300,11 +358,110 @@ def _handle_role(
     print(json.dumps(target))
 
 
+def _handle_preset(args: argparse.Namespace, cfg: dict[str, Any]) -> None:
+    if args.preset_cmd == 'list':
+        print(json.dumps(preset_store.list_presets(BASE, cfg), indent=2))
+        return
+    if args.preset_cmd == 'show':
+        path = preset_store.resolve_preset_path(BASE, args.name)
+        print(json.dumps(preset_store.load_preset_file(path), indent=2))
+        return
+    if args.preset_cmd == 'save':
+        saved = preset_store.save_preset(
+            BASE,
+            args.name,
+            cfg,
+            description=args.description,
+            force=args.force,
+        )
+        print(f'Saved preset {args.name!r} to {saved}')
+        return
+    if args.preset_cmd == 'delete':
+        removed = preset_store.delete_preset(BASE, args.name)
+        print(f'Deleted preset {args.name!r} ({removed})')
+        return
+    if args.preset_cmd == 'use':
+        if bool(args.name) == bool(args.file):
+            raise Block('Specify either a preset name or --file PATH (not both)')
+        path = (
+            preset_store.resolve_preset_path(BASE, args.name)
+            if args.name
+            else Path(os.path.abspath(args.file))
+        )
+        preset_obj = preset_store.load_preset_file(path)
+        preset_roles = preset_obj['roles']
+        provider_registry = _load_providers_for_names(
+            preset_store.resulting_providers(cfg, preset_roles)
+        )
+        updated = preset_store.apply_to_config(cfg, preset_roles, provider_registry)
+        for warning in config_store.effort_warnings(updated, provider_registry):
+            print(f'WARNING: {warning}', file=sys.stderr)
+        if cfg == updated:
+            print('Project already matches the requested preset.')
+            return
+        print(f'Project {ROOT}')
+        changes = preset_store.format_changes(cfg, updated, list(preset_roles))
+        for line in changes:
+            print(line)
+        if not changes:
+            print('Only explicit inherited fields or profile metadata will be updated.')
+        pending = preset_store.resumable_runs(STATE, updated)
+        if pending:
+            reason = 'Applying this preset would block resuming tasks: ' + ', '.join(pending)
+            if args.apply:
+                raise Block(reason)
+            print(reason)
+        if args.apply:
+            save_config(updated)
+            print('Preset saved to .diffpunk/config.json.')
+        else:
+            print('Dry run. Pass --apply to write changes.')
+
+
+def _resolve_run_config(
+    args: argparse.Namespace,
+    cfg: dict[str, Any],
+) -> tuple[dict[str, Any], providers.ProviderRegistry, dict[str, Any] | None]:
+    preset_obj: dict[str, Any] | None = None
+    overrides: dict[str, Any] = {}
+    if args.preset:
+        preset_path = preset_store.resolve_preset_path(BASE, args.preset)
+        preset_obj = preset_store.load_preset_file(preset_path)
+        overrides['preset'] = args.preset
+    elif args.preset_file:
+        preset_path = Path(os.path.abspath(args.preset_file))
+        preset_obj = preset_store.load_preset_file(preset_path)
+        overrides['preset_file'] = str(preset_path)
+
+    if preset_obj is not None:
+        needed = list(preset_store.resulting_providers(cfg, preset_obj['roles']))
+        if args.interactive:
+            needed.append(args.interactive)
+        provider_registry = _load_providers_for_names(needed)
+        effective_cfg = preset_store.apply_to_config(
+            deepcopy(cfg),
+            preset_obj['roles'],
+            provider_registry,
+        )
+        for warning in config_store.effort_warnings(effective_cfg, provider_registry):
+            print(f'WARNING: {warning}', file=sys.stderr)
+    else:
+        extra = (args.interactive,) if args.interactive else ()
+        provider_registry = _load_providers_for_config(cfg, extra)
+        effective_cfg = deepcopy(cfg)
+    if args.mode:
+        effective_cfg['routing']['mode'] = args.mode
+        router.validate_routing(effective_cfg, provider_registry)
+        overrides['mode'] = args.mode
+    return effective_cfg, provider_registry, (overrides or None)
+
+
 def _handle_start_or_plan(
     args: argparse.Namespace,
     cfg: dict[str, Any],
     provider_registry: providers.ProviderRegistry,
     stack_registry: stacks.StackRegistry,
+    run_overrides: dict[str, Any] | None = None,
 ) -> None:
     automatic = cfg['automation'] == 'auto'
     if args.cmd == 'start':
@@ -361,6 +518,9 @@ def _handle_start_or_plan(
         else:
             plan['historical_recommendation'] = history.recommend([], cohort_key, impl_setting)
 
+    if run_overrides:
+        plan['overrides'] = dict(run_overrides)
+
     if args.cmd == 'plan':
         print(json.dumps(plan, indent=2))
         return
@@ -390,6 +550,7 @@ def _handle_start_or_plan(
         plan=plan,
         mr_review=args.mr_review,
         cohort_key=cohort_key,
+        run_overrides=run_overrides,
     )
     print('Run ID:', run.name, flush=True)
     workflow.pipeline(
@@ -533,6 +694,9 @@ def main() -> None:
         if args.cmd == 'roles':
             print(json.dumps({'base': cfg['roles'], 'tiers': cfg['routing']['tiers']}, indent=2))
             return
+        if args.cmd == 'preset':
+            _handle_preset(args, cfg)
+            return
         if args.cmd == 'status':
             if args.id:
                 print(json.dumps(get_run(args.id)[1], indent=2))
@@ -573,10 +737,15 @@ def main() -> None:
         if args.cmd in ('start', 'plan'):
             if args.cmd == 'start':
                 check_consent(args, automatic=cfg['automation'] == 'auto')
-            extra = (args.interactive,) if args.interactive else ()
-            provider_registry = _load_providers_for_config(cfg, extra)
+            effective_cfg, provider_registry, run_overrides = _resolve_run_config(args, cfg)
             stack_registry = stacks.load_registry(BASE)
-            _handle_start_or_plan(args, cfg, provider_registry, stack_registry)
+            _handle_start_or_plan(
+                args,
+                effective_cfg,
+                provider_registry,
+                stack_registry,
+                run_overrides=run_overrides,
+            )
             return
 
         run, state_obj = get_run(args.id)
@@ -592,11 +761,24 @@ def main() -> None:
             )
             check_consent(args, automatic=automatic)
             if (
+                args.cmd == 'resume'
+                and automatic
+                and not state_obj.get('exhausted')
+                and state_obj['status'] == 'DONE'
+                and state_obj['phase'] == 'DONE'
+            ):
+                workflow.automatic_apply(ROOT, run, state_obj)
+                return
+            has_overrides = bool(state_obj.get('run_overrides'))
+            if not has_overrides and (
                 state_obj['config']['roles'] != cfg['roles']
                 or state_obj['config']['routing'] != cfg['routing']
             ):
                 raise Block('Routing configuration changed; start new task')
-            provider_registry = _load_providers_for_config(cfg)
+            effective_cfg = state_obj['config'] if has_overrides else cfg
+            provider_registry = _load_providers_for_config(effective_cfg)
+            if has_overrides:
+                config_store.validate_config(effective_cfg, provider_registry)
             stack_registry = stacks.load_registry(BASE)
             if args.cmd == 'submit':
                 workflow.submit_handoff(ROOT, run, state_obj, stack_registry=stack_registry)
@@ -612,9 +794,6 @@ def main() -> None:
                 return
             if state_obj.get('exhausted'):
                 raise Block('Repair limit reached; start a new task after inspection')
-            if automatic and state_obj['status'] == 'DONE' and state_obj['phase'] == 'DONE':
-                workflow.automatic_apply(ROOT, run, state_obj)
-                return
             if state_obj['status'] not in ('BLOCKED', 'RUNNING', 'READY'):
                 raise Block('Run is not resumable')
             workflow.pipeline(

@@ -39,6 +39,7 @@ def load_controller(root: Path) -> Any:
         'diffpunk',
         'config_store',
         'local_state',
+        'preset_store',
         'router',
         'providers',
         'stacks',
@@ -56,9 +57,11 @@ def load_controller(root: Path) -> Any:
 
 
 def load_preset(controller: Any, preset_path: Path) -> dict[str, Any]:
+    if hasattr(controller, 'preset_store'):
+        return dict(controller.preset_store.load_preset_file(preset_path)['roles'])
     raw = controller.local_state.read_file(preset_path, 256 * 1024)
     obj = controller.local_state.decode_json(raw)
-    if not isinstance(obj, dict) or set(obj) != {'roles'} or not isinstance(obj['roles'], dict):
+    if not isinstance(obj, dict) or set(obj) - {'roles', 'description'} or 'roles' not in obj or not isinstance(obj['roles'], dict):
         raise ValueError('Preset must be a JSON object with a "roles" mapping')
     unknown_roles = set(obj['roles']) - set(controller.local_state.ROLES)
     if unknown_roles:
@@ -72,6 +75,10 @@ def apply_preset_to_config(
     preset_roles: dict[str, Any],
     provider_registry: Any,
 ) -> dict[str, Any]:
+    if hasattr(controller, 'preset_store'):
+        return dict(
+            controller.preset_store.apply_to_config(current, preset_roles, provider_registry)
+        )
     updated = deepcopy(current)
     tiers_map = updated['routing']['tiers']
     for role, spec in preset_roles.items():
@@ -86,10 +93,12 @@ def apply_preset_to_config(
                 for tier_entries in tiers_map.values():
                     tier_entries.pop(role, None)
                 updated['profile'] = 'custom'
+        role_tiers: dict[str, Any] | None = None
         if 'tiers' in spec:
-            role_tiers = spec['tiers']
-            if not isinstance(role_tiers, dict) or set(role_tiers) - set(controller.local_state.TIERS):
+            raw_tiers = spec['tiers']
+            if not isinstance(raw_tiers, dict) or set(raw_tiers) - set(controller.local_state.TIERS):
                 raise ValueError(f'Invalid tier keys for role {role}')
+            role_tiers = raw_tiers
             for tier_name, setting in role_tiers.items():
                 if not isinstance(setting, dict) or set(setting) - {'model', 'effort'}:
                     raise ValueError(f'Invalid tier setting for {role}/{tier_name}')
@@ -99,13 +108,15 @@ def apply_preset_to_config(
             if not isinstance(base_setting, dict) or set(base_setting) - {'model', 'effort'}:
                 raise ValueError(f'Invalid base setting for role {role}')
             updated['roles'][role].update(base_setting)
-        elif 'balanced' in tiers_map and role in tiers_map['balanced']:
-            updated['roles'][role].update(tiers_map['balanced'][role])
+        elif role_tiers is not None and 'balanced' in role_tiers:
+            updated['roles'][role].update(role_tiers['balanced'])
     controller.config_store.validate_config(updated, provider_registry)
     return updated
 
 
 def resumable_runs(controller: Any, after: dict[str, Any]) -> list[str]:
+    if hasattr(controller, 'preset_store'):
+        return list(controller.preset_store.resumable_runs(controller.STATE, after))
     if not controller.STATE.is_dir():
         return []
     protected: list[str] = []
@@ -167,12 +178,17 @@ def main() -> None:
         if not controller.local_state.regular(controller.CFG.lstat()):
             raise ValueError('Project config must be a regular file without links')
         current = controller.config(None)
-        preset_providers = tuple(
-            spec['provider']
-            for spec in preset_roles.values()
-            if isinstance(spec, dict) and isinstance(spec.get('provider'), str)
-        )
-        provider_registry = controller._load_providers_for_config(current, preset_providers)
+        if hasattr(controller, 'preset_store') and hasattr(controller, '_load_providers_for_names'):
+            provider_registry = controller._load_providers_for_names(
+                controller.preset_store.resulting_providers(current, preset_roles)
+            )
+        else:
+            preset_providers = tuple(
+                spec['provider']
+                for spec in preset_roles.values()
+                if isinstance(spec, dict) and isinstance(spec.get('provider'), str)
+            )
+            provider_registry = controller._load_providers_for_config(current, preset_providers)
         updated = apply_preset_to_config(controller, current, preset_roles, provider_registry)
         for warning in controller.config_store.effort_warnings(updated, provider_registry):
             print(f'WARNING: {warning}', file=sys.stderr)

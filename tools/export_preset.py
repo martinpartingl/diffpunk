@@ -24,6 +24,7 @@ def load_controller(root: Path) -> Any:
         'diffpunk',
         'config_store',
         'local_state',
+        'preset_store',
         'router',
         'providers',
         'stacks',

@@ -56,7 +56,32 @@ python3 .diffpunk/diffpunk.py role implementer --tier quality --model <id> --eff
 - Passing `--model default` or `--effort default` clears the pin back to `null`.
 - `--provider` can only be set on the base role (never with `--tier`).
 
-## Exporting & Applying Reusable Model Presets
+## Named Presets (`.diffpunk/presets/`) & One-Shot Run Overrides
+
+DiffPunk supports project-local named presets under `.diffpunk/presets/<name>.json` (preserved across `install.py --upgrade`) so you can switch complete multi-provider model/effort setups without losing pins or hand-editing `config.json`:
+
+```bash
+python3 .diffpunk/diffpunk.py preset save codex-impl --description "Codex implementer + Antigravity reviewer"
+python3 .diffpunk/diffpunk.py preset list
+python3 .diffpunk/diffpunk.py preset show codex-impl
+python3 .diffpunk/diffpunk.py preset use agy-impl              # dry-run preview
+python3 .diffpunk/diffpunk.py preset use agy-impl --apply      # write to .diffpunk/config.json
+python3 .diffpunk/diffpunk.py preset use --file /path/to/shared-preset.json --apply
+python3 .diffpunk/diffpunk.py preset delete old-setup
+```
+
+You can also override the preset and/or routing mode for a **single run** without modifying `.diffpunk/config.json`:
+
+```bash
+python3 .diffpunk/diffpunk.py plan --preset agy-impl --mode quality --task "..." --scope ... --write ...
+python3 .diffpunk/diffpunk.py start --preset agy-impl --mode quality --interactive antigravity --task "..." --scope ... --write ... --test '...' --allow-data-sharing --allow-tests
+python3 .diffpunk/diffpunk.py start --preset-file /path/to/shared-preset.json --task "..." ...
+```
+
+- One-shot `--preset` / `--preset-file` / `--mode` runs store their effective config snapshot in `state.json` (`run_overrides`), so `resume`/`submit`/`apply` continue cleanly even if `.diffpunk/config.json` changes later.
+- `--mode economy` still obeys all safety invariants (high-risk and security-sensitive tasks always escalate to `quality`).
+
+## Exporting & Applying Reusable Model Presets Across Repositories
 
 To export a project's current role/tier model & effort settings into a portable preset JSON (without touching `.diffpunk/state/` or loading unused custom providers):
 
@@ -67,7 +92,7 @@ python3 tools/export_preset.py /path/to/source-project --output /path/to/my-pres
 
 Pass `--force` to overwrite an existing `--output` file. The exported file records each role's `provider`, `base`, and effective `economy`/`balanced`/`quality` settings so applying it to another repository reproduces the exact same behavior.
 
-To apply a preset (exported or customized from [examples/preset-mixed.json](../examples/preset-mixed.json) / [examples/preset-mixed-tiered-models.json](../examples/preset-mixed-tiered-models.json)) to one or more repositories without hand-editing `config.json`, preview and apply:
+To apply a preset from outside the repository (exported or customized from [examples/preset-mixed.json](../examples/preset-mixed.json) / [examples/preset-mixed-tiered-models.json](../examples/preset-mixed-tiered-models.json)):
 
 ```bash
 python3 tools/apply_preset.py /path/to/project --preset examples/preset-mixed.json
@@ -75,7 +100,8 @@ python3 tools/apply_preset.py /path/to/project --preset examples/preset-mixed.js
 ```
 
 Preset JSON schema:
-- Top-level object must contain only `"roles"`.
+- Top-level object must contain `"roles"` and an optional `"description"` string (presets never modify `enabled`, `automation`, `routing.mode`, `max_ai_calls`, `max_repairs`, or `timeout_seconds`).
 - Each `"roles.<role>"` entry accepts optional `"provider"`, `"base"` (`{"model": ..., "effort": ...}`), and `"tiers"` (`"economy"` / `"balanced"` / `"quality"` -> `{"model": ..., "effort": ...}`).
 - If `"base"` is omitted, `"balanced"` tier values are copied to `"base"`.
-- `--apply` refuses to run while resumable (`WAITING_IMPLEMENTER`, `READY`, `RUNNING`, `BLOCKED`) tasks depend on the prior `roles`/`routing` snapshot.
+- `profile` and `routing.pair` are derived automatically from the resulting role providers (all 6 roles on one provider → `<provider>-only`; `architect`/`implementer`/`test-strategist` on provider A and `reviewer`/`documentation`/`mr-reviewer` on distinct provider B → `mixed` with `routing.pair`; any 3+ provider or asymmetric mix → `custom`).
+- `--apply` refuses to run while normal resumable (`WAITING_IMPLEMENTER`, `READY`, `RUNNING`, `BLOCKED`) tasks depend on the prior `roles`/`routing` snapshot.

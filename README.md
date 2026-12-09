@@ -29,7 +29,7 @@ python3 install.py /absolute/path/to/project
 python3 install.py /absolute/path/to/project --install
 ```
 
-Fresh installations start **OFF** (`enabled: false`, `automation: manual`). For future releases (`1.0.0` → `1.x.x`), run `install.py /path/to/project --upgrade` (dry-run) and `--upgrade --install`; verified managed files are backed up under `.diffpunk/state/upgrade-backup-*` while `config.json`, `.diffpunk/stacks/custom/`, and `.diffpunk/providers/custom/` are always preserved.
+Fresh installations start **OFF** (`enabled: false`, `automation: manual`). For future releases (`1.0.0` → `1.x.x`), run `install.py /path/to/project --upgrade` (dry-run) and `--upgrade --install`; verified managed files are backed up under `.diffpunk/state/upgrade-backup-*` while `config.json`, `.diffpunk/presets/`, `.diffpunk/stacks/custom/`, and `.diffpunk/providers/custom/` are always preserved.
 
 ## Quick Start (Isolated Smoke Test)
 

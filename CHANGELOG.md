@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added project-local named presets under `.diffpunk/presets/` (preserved across `install.py --upgrade`) with `diffpunk.py preset list|show|save|use [--file PATH] [--apply]|delete`, automatic `profile`/`routing.pair` derivation from `roles`, and optional `"description"` metadata.
+- Added one-shot run overrides `--preset NAME` / `--preset-file PATH` and `--mode <adaptive|economy|balanced|quality|classic>` on `plan` and `start` (persisted per-run in `state.json` so `resume`/`submit` stay independent of later `config.json` switches).
 - Added `max` and `ultra` to `CodexAdapter.supported_efforts` for newer OpenAI Codex models (such as `gpt-6.2-sol` and `gpt-6.2-astra`).
 
 ### Changed

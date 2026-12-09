@@ -30,7 +30,19 @@ python3 .diffpunk/diffpunk.py role reviewer --model default --effort default
 ```
 
 - Profiles: `mixed` (`profile mixed` / `profile pair`), `<provider>-only` (`profile single`), `custom` (auto-set by `role --provider`). See [docs/configuration.md](docs/configuration.md).
-- `--model default` / `--effort default` clears pins to `null`. Built-in `supported_efforts`: `codex` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`), `antigravity` (`low`, `medium`, `high`, `xhigh`, `max`).
+- `--model default` / `--effort default` clears pins to `null`. Known `supported_efforts`: `codex` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`), `antigravity` (`low`, `medium`, `high`, `xhigh`, `max`); unrecognized safe tokens warn on `stderr` and still pass through.
+
+## Named Presets (`.diffpunk/presets/`)
+
+```bash
+python3 .diffpunk/diffpunk.py preset list
+python3 .diffpunk/diffpunk.py preset show agy-impl
+python3 .diffpunk/diffpunk.py preset save my-setup --description "Codex impl + Antigravity review"
+python3 .diffpunk/diffpunk.py preset use agy-impl            # dry-run preview
+python3 .diffpunk/diffpunk.py preset use agy-impl --apply    # write config.json
+python3 .diffpunk/diffpunk.py preset use --file /path/to/shared.json --apply
+python3 .diffpunk/diffpunk.py preset delete my-setup
+```
 
 ## Planning & Running a Task
 
@@ -47,7 +59,7 @@ python3 .diffpunk/diffpunk.py start \
   --allow-data-sharing --allow-tests
 ```
 
-*(Optional `plan`/`start` flags: `--test-env VAR`, `--design-ref PATH`, `--test-strategy`, `--mr-review`, `--documentation`.)*
+*(Optional `plan`/`start` flags: `--preset NAME` / `--preset-file PATH`, `--mode adaptive|economy|balanced|quality|classic`, `--test-env VAR`, `--design-ref PATH`, `--test-strategy`, `--mr-review`, `--documentation`.)*
 
 For an existing interactive session, add `--interactive <provider>`, edit only the printed private workspace, then run:
 
