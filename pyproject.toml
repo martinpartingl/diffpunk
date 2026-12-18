@@ -1,6 +1,6 @@
 [project]
 name = "diffpunk"
-version = "1.0.0"
+version = "1.1.0"
 description = "Project-local, provider-agnostic multi-agent development controller with deterministic routing, isolated clean-room execution, local test gates, and verified patch application."
 readme = "README.md"
 license = { file = "LICENSE" }

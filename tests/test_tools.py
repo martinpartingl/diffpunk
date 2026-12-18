@@ -28,28 +28,33 @@ class ToolsTests(WorkspaceFixture):
             cwd=ROOT,
         )
         self.assertEqual(out_one.read_bytes(), out_two.read_bytes())
+        version = self.call('--version').stdout.strip()
+        prefix = f'diffpunk-{version}'
         with zipfile.ZipFile(out_one) as archive:
             self.assertIsNone(archive.testzip())
             names = set(archive.namelist())
-            self.assertIn('diffpunk-1.0.0/LICENSE', names)
-            self.assertIn('diffpunk-1.0.0/CHANGELOG.md', names)
-            self.assertIn('diffpunk-1.0.0/payload/.diffpunk/LICENSE', names)
-            self.assertIn('diffpunk-1.0.0/docs/configuration.md', names)
-            self.assertIn('diffpunk-1.0.0/docs/workflow.md', names)
-            self.assertIn('diffpunk-1.0.0/docs/stacks.md', names)
-            self.assertIn('diffpunk-1.0.0/docs/providers.md', names)
-            self.assertIn('diffpunk-1.0.0/docs/security.md', names)
-            self.assertIn('diffpunk-1.0.0/examples/preset-mixed.json', names)
-            self.assertIn('diffpunk-1.0.0/examples/preset-mixed-tiered-models.json', names)
-            self.assertIn('diffpunk-1.0.0/examples/custom-stack-elixir.json', names)
-            self.assertIn('diffpunk-1.0.0/examples/custom-stack-python-extends.json', names)
-            self.assertIn('diffpunk-1.0.0/pyproject.toml', names)
-            self.assertIn('diffpunk-1.0.0/install.py', names)
-            self.assertIn('diffpunk-1.0.0/tools/apply_preset.py', names)
-            self.assertIn('diffpunk-1.0.0/tools/export_preset.py', names)
-            self.assertIn('diffpunk-1.0.0/tools/build_release.py', names)
-            self.assertIn('diffpunk-1.0.0/payload/.diffpunk/diffpunk.py', names)
-            self.assertIn('diffpunk-1.0.0/payload/.diffpunk/stacks/builtin/python.json', names)
+            self.assertIn(f'{prefix}/LICENSE', names)
+            self.assertIn(f'{prefix}/CHANGELOG.md', names)
+            self.assertIn(f'{prefix}/previous-1.0.0.json', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/LICENSE', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/preset_store.py', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/presets/README.md', names)
+            self.assertIn(f'{prefix}/docs/configuration.md', names)
+            self.assertIn(f'{prefix}/docs/workflow.md', names)
+            self.assertIn(f'{prefix}/docs/stacks.md', names)
+            self.assertIn(f'{prefix}/docs/providers.md', names)
+            self.assertIn(f'{prefix}/docs/security.md', names)
+            self.assertIn(f'{prefix}/examples/preset-mixed.json', names)
+            self.assertIn(f'{prefix}/examples/preset-mixed-tiered-models.json', names)
+            self.assertIn(f'{prefix}/examples/custom-stack-elixir.json', names)
+            self.assertIn(f'{prefix}/examples/custom-stack-python-extends.json', names)
+            self.assertIn(f'{prefix}/pyproject.toml', names)
+            self.assertIn(f'{prefix}/install.py', names)
+            self.assertIn(f'{prefix}/tools/apply_preset.py', names)
+            self.assertIn(f'{prefix}/tools/export_preset.py', names)
+            self.assertIn(f'{prefix}/tools/build_release.py', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/diffpunk.py', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/stacks/builtin/python.json', names)
             self.assertFalse(any('__pycache__' in name for name in names))
             self.assertFalse(any('TEST-RESULTS.txt' in name for name in names))
 
@@ -57,7 +62,7 @@ class ToolsTests(WorkspaceFixture):
         unpacked = self.base / 'unpacked'
         with zipfile.ZipFile(out_one) as archive:
             archive.extractall(unpacked)
-        dist_root = unpacked / 'diffpunk-1.0.0'
+        dist_root = unpacked / prefix
         smoke_target = self.base / 'standalone-smoke'
         self.run_cmd(
             sys.executable,

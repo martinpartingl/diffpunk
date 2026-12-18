@@ -12,8 +12,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, TextIO
 
-VERSION = '1.0.0'
-TASK_VERSIONS = (VERSION,)
+VERSION = '1.1.0'
+TASK_VERSIONS = ('1.0.0', VERSION)
 ROLES = (
     'architect',
     'implementer',

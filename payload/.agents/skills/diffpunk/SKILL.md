@@ -2,7 +2,7 @@
 name: diffpunk
 description: Explicit project-local adaptive multi-agent workflow. Never activate for an ordinary coding request.
 ---
-# DiffPunk 1.0
+# DiffPunk 1.1
 
 Only activate for an explicit user request. Read `AGENTS.md` and relevant project skills. Run `python3 .diffpunk/diffpunk.py status` and stop if `enabled` is `false`.
 

@@ -1,4 +1,4 @@
-# DiffPunk 1.0.0 — Cheatsheet
+# DiffPunk 1.1.0 — Cheatsheet
 
 Run all `diffpunk.py` commands from the target repository's Git root. Fresh installations start OFF.
 For full schemas and options, see [docs/configuration.md](docs/configuration.md), [docs/workflow.md](docs/workflow.md), [docs/stacks.md](docs/stacks.md), and [docs/providers.md](docs/providers.md).

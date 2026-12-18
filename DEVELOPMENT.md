@@ -1,6 +1,6 @@
 # Developing DiffPunk
 
-This repository contains the source for the **DiffPunk 1.0.0** distribution.
+This repository contains the source for the **DiffPunk 1.1.0** distribution.
 See [README.md](README.md) for usage documentation and [CHEATSHEET.md](CHEATSHEET.md) for quick commands.
 
 ## Repository Layout

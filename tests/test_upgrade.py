@@ -12,27 +12,34 @@ from helpers import ROOT, WorkspaceFixture
 
 
 class UpgradeTests(WorkspaceFixture):
-    def _build_synthetic_next_distribution(self) -> Path:
-        """Create a synthetic next-release distribution referencing current 1.0.0 hashes."""
+    def _build_synthetic_next_distribution(self) -> tuple[Path, str]:
+        """Create a synthetic next-release distribution referencing current payload hashes."""
         dist = self.base / 'next-dist'
         shutil.copytree(ROOT / 'payload', dist / 'payload')
         shutil.copy2(ROOT / 'install.py', dist / 'install.py')
+        current_version = self.call('--version').stdout.strip()
+        major, minor, patch = (int(part) for part in current_version.split('.'))
+        next_version = f'{major}.{minor}.{patch + 1}'
         manifest: dict[str, str] = {}
         for file_path in sorted((ROOT / 'payload').rglob('*')):
             if file_path.is_file() and '__pycache__' not in file_path.parts:
                 rel = file_path.relative_to(ROOT / 'payload').as_posix()
                 manifest[rel] = hashlib.sha256(file_path.read_bytes()).hexdigest()
-        (dist / 'previous-1.0.0.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
-        # Simulate a minor release bump in local_state.py + SKILL.md.
+        (dist / f'previous-{current_version}.json').write_text(
+            json.dumps(manifest, indent=2),
+            encoding='utf-8',
+        )
+        # Simulate a patch release bump in local_state.py while preserving prior task compatibility.
         ls_path = dist / 'payload/.diffpunk/local_state.py'
         ls_text = ls_path.read_text(encoding='utf-8')
         ls_path.write_text(
-            ls_text.replace("VERSION = '1.0.0'", "VERSION = '1.0.1'").replace(
-                'TASK_VERSIONS = (VERSION,)', "TASK_VERSIONS = ('1.0.0', VERSION)"
+            ls_text.replace(f"VERSION = '{current_version}'", f"VERSION = '{next_version}'").replace(
+                "TASK_VERSIONS = ('1.0.0', VERSION)",
+                f"TASK_VERSIONS = ('1.0.0', '{current_version}', VERSION)",
             ),
             encoding='utf-8',
         )
-        return dist
+        return dist, next_version
 
     def test_upgrade_verifies_hashes_backs_up_and_preserves_config_and_custom_extensions(self) -> None:
         # Customize config, custom stack, custom provider, and create a pending DONE task.
@@ -57,7 +64,7 @@ class UpgradeTests(WorkspaceFixture):
 
         old_cfg = self.config.read_bytes()
         old_ls = (self.repo / '.diffpunk/local_state.py').read_bytes()
-        dist = self._build_synthetic_next_distribution()
+        dist, next_version = self._build_synthetic_next_distribution()
 
         # Dry run changes nothing.
         self.run_cmd(sys.executable, str(dist / 'install.py'), str(self.repo), '--upgrade')
@@ -71,7 +78,7 @@ class UpgradeTests(WorkspaceFixture):
             '--upgrade',
             '--install',
         )
-        self.assertEqual(self.call('--version').stdout.strip(), '1.0.1')
+        self.assertEqual(self.call('--version').stdout.strip(), next_version)
         self.assertEqual(self.config.read_bytes(), old_cfg)
         self.assertTrue(custom_stack.exists())
         self.assertEqual(custom_readme.read_text(encoding='utf-8'), '# User edited custom README\n')
@@ -99,7 +106,7 @@ class UpgradeTests(WorkspaceFixture):
         )
 
     def test_upgrade_refuses_modified_managed_file(self) -> None:
-        dist = self._build_synthetic_next_distribution()
+        dist, _ = self._build_synthetic_next_distribution()
         ls_dst = self.repo / '.diffpunk/local_state.py'
         ls_dst.write_bytes(ls_dst.read_bytes() + b'\n# user tampered\n')
         res = subprocess.run(
