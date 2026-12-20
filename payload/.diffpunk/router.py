@@ -230,16 +230,15 @@ def _is_doc_only(write_paths: list[str], cls: dict[str, Any]) -> bool:
 def _paired_reviewer_provider(
     cfg: dict[str, Any],
     interactive: str,
-    provider_registry: providers.ProviderRegistry,
 ) -> str | None:
     pair = cfg['routing'].get('pair')
     if isinstance(pair, dict):
         members = (pair['implementer'], pair['reviewer'])
         if interactive in members:
             return next(name for name in members if name != interactive)
-    registered = provider_registry.names()
-    if len(registered) == 2 and interactive in registered:
-        return next(name for name in registered if name != interactive)
+    role_pair = (cfg['roles']['implementer']['provider'], cfg['roles']['reviewer']['provider'])
+    if role_pair[0] != role_pair[1] and interactive in role_pair:
+        return next(name for name in role_pair if name != interactive)
     return None
 
 
@@ -370,7 +369,7 @@ def route(
             raise ValueError(f'Unknown interactive provider: {interactive}')
         settings['implementer'] = {'provider': interactive, 'model': None, 'effort': None}
         if cfg['profile'] == 'mixed' and 'reviewer' in settings:
-            other = _paired_reviewer_provider(cfg, interactive, active_providers)
+            other = _paired_reviewer_provider(cfg, interactive)
             if other and settings['reviewer']['provider'] != other:
                 settings['reviewer'] = {'provider': other, 'model': None, 'effort': None}
                 reasons.append(

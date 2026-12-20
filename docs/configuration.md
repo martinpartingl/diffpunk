@@ -40,7 +40,8 @@ By default, all roles leave `model: null` (using each CLI's own default model) a
 
 Built-in adapter known `supported_efforts` (inspectable via `python3 .diffpunk/diffpunk.py providers`):
 - **`codex`:** `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`
-- **`antigravity`:** `low`, `medium`, `high`, `xhigh`, `max`
+- **`antigravity`:** `none`, `low`, `medium`, `high`, `xhigh`, `max`
+- **`claude`:** `low`, `medium`, `high`, `xhigh`, `max`
 
 > **Note:** DiffPunk enforces strict token syntax on `effort` (rejecting unsafe characters or flag-like values), while checking against `supported_efforts` as an **advisory warning** in `role`, `doctor`, and `tools/apply_preset.py`. New provider effort levels work immediately without waiting for a DiffPunk release; actual support for each level (`none`, `minimal`, `xhigh`, `max`, `ultra`, etc.) is enforced by your installed provider CLI and selected model (`low`, `medium`, and `high` are the safest cross-model defaults).
 

@@ -56,6 +56,8 @@ class UpgradeTests(WorkspaceFixture):
         custom_readme.write_text('# User edited custom README\n', encoding='utf-8')
         custom_prov = self.repo / '.diffpunk/providers/custom/README.md'
         custom_prov.write_text('# User edited custom provider notes\n', encoding='utf-8')
+        legacy_claude = self.repo / '.diffpunk/providers/custom/claude.py'
+        legacy_claude.write_text('# Legacy user claude adapter\n', encoding='utf-8')
         custom_preset = self.repo / '.diffpunk/presets/my-team.json'
         custom_preset.write_text(
             json.dumps({'roles': {'implementer': {'provider': 'codex', 'base': {'effort': 'high'}}}}),
@@ -66,18 +68,20 @@ class UpgradeTests(WorkspaceFixture):
         old_ls = (self.repo / '.diffpunk/local_state.py').read_bytes()
         dist, next_version = self._build_synthetic_next_distribution()
 
-        # Dry run changes nothing.
-        self.run_cmd(sys.executable, str(dist / 'install.py'), str(self.repo), '--upgrade')
+        # Dry run changes nothing and notes shadowed legacy custom/claude.py.
+        dry = self.run_cmd(sys.executable, str(dist / 'install.py'), str(self.repo), '--upgrade')
+        self.assertIn('NOTE: .diffpunk/providers/custom/claude.py is now shadowed', dry.stdout)
         self.assertEqual((self.repo / '.diffpunk/local_state.py').read_bytes(), old_ls)
 
         # Real upgrade updates managed code, creates backup, preserves config + custom extensions + task.
-        self.run_cmd(
+        upgraded = self.run_cmd(
             sys.executable,
             str(dist / 'install.py'),
             str(self.repo),
             '--upgrade',
             '--install',
         )
+        self.assertIn('NOTE: .diffpunk/providers/custom/claude.py is now shadowed', upgraded.stdout)
         self.assertEqual(self.call('--version').stdout.strip(), next_version)
         self.assertEqual(self.config.read_bytes(), old_cfg)
         self.assertTrue(custom_stack.exists())
@@ -86,6 +90,7 @@ class UpgradeTests(WorkspaceFixture):
             custom_prov.read_text(encoding='utf-8'),
             '# User edited custom provider notes\n',
         )
+        self.assertTrue(legacy_claude.exists())
         self.assertTrue(custom_preset.exists())
         backup = next(self.state.glob('upgrade-backup-*'))
         self.assertEqual((backup / '.diffpunk/local_state.py').read_bytes(), old_ls)

@@ -41,7 +41,7 @@ CFG = BASE / 'config.json'
 STATE = BASE / 'state'
 SKILL = ROOT / '.agents/skills/diffpunk/SKILL.md'
 
-BUILTIN_PROVIDERS = frozenset({'codex', 'antigravity'})
+BUILTIN_PROVIDERS = providers.BUILTIN_NAMES
 
 
 def _requested_custom_providers(
@@ -584,6 +584,8 @@ def main() -> None:
     with local_state.lock_state(STATE, read_only=_is_read_only(args)):
         if args.cmd == 'providers':
             provider_registry = providers.load_registry(BASE, include_custom=True)
+            for warning in provider_registry.warnings:
+                print(f'WARNING: {warning}', file=sys.stderr)
             print(json.dumps(provider_registry.describe(), indent=2))
             return
         if args.cmd == 'stacks':

@@ -33,7 +33,7 @@ class WorkspaceFixture(unittest.TestCase):
         self.repo.mkdir()
         self.bin = self.base / 'bin'
         self.bin.mkdir()
-        for name in ('codex', 'agy'):
+        for name in ('codex', 'agy', 'claude'):
             dst = self.bin / name
             shutil.copy2(ROOT / 'tests/fake_cli.py', dst)
             dst.chmod(0o755)

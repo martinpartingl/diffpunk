@@ -27,7 +27,7 @@ DENIED_LABEL_RE = re.compile(r'[A-Za-z0-9 ._-]{1,48}')
 class AntigravityAdapter:
     name = 'antigravity'
     executable = 'agy'
-    supported_efforts = frozenset({'low', 'medium', 'high', 'xhigh', 'max'})
+    supported_efforts = frozenset({'none', 'low', 'medium', 'high', 'xhigh', 'max'})
 
     def check_cli(self) -> str:
         if not shutil.which(self.executable):
@@ -40,7 +40,16 @@ class AntigravityAdapter:
             check=False,
         )
         text = result.stdout + result.stderr
-        required = ('--output-format', '--sandbox', '--model', '--effort', '--mode', '--print')
+        required = (
+            '--output-format',
+            '--sandbox',
+            '--disable-slash-commands',
+            '--no-server',
+            '--model',
+            '--effort',
+            '--mode',
+            '--print',
+        )
         missing = [flag for flag in required if flag not in text]
         if result.returncode or missing:
             raise local_state.Block(f'agy help does not expose required flags: {missing}')
@@ -75,6 +84,8 @@ class AntigravityAdapter:
         cmd = [
             self.executable,
             '--sandbox',
+            '--disable-slash-commands',
+            '--no-server',
             '--mode=accept-edits' if writable else '--mode=plan',
             '--output-format',
             'json',

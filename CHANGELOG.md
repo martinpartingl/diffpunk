@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added built-in **Anthropic Claude Code CLI** (`claude`) provider adapter (`payload/.diffpunk/providers/claude.py`) supporting headless `--print --output-format json --no-session-persistence --setting-sources user --strict-mcp-config` via `stdin` (`--permission-mode dontAsk --tools Read,Glob,Grep` for read-only stages; `--permission-mode acceptEdits --tools Read,Glob,Grep,Edit,Write,NotebookEdit` for writable stages), `low`–`max` efforts, dominant `modelUsage` reported-model extraction, `claude-only` / `profile pair` / 3-provider presets, legacy `.diffpunk/providers/custom/claude.py` upgrade shadowing with warning/notice, and fail-closed `is_error`, `subtype`, and `permission_denials` checks.
+
+### Changed
+
+- Hardened **OpenAI Codex CLI** (`codex`) adapter with `--ephemeral` (prevents persisting snapshots into `~/.codex/sessions`) and refined JSONL parsing so transient `error` events before a final `turn.completed` no longer block recovered runs while `turn.failed` and trailing/fatal `error` events still fail closed.
+- Hardened **Google Antigravity CLI** (`agy`) adapter with `--disable-slash-commands` (prevents snapshot `.agents/skills/` expansion in print mode), `--no-server` (keeps execution inside DiffPunk's process group for clean timeout termination), and added `none` to `AntigravityAdapter.supported_efforts`.
+
 ## [1.1.0] - 2026-12-18
 
 ### Added

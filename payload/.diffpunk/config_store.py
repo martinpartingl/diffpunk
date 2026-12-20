@@ -9,7 +9,14 @@ import providers
 import router
 
 CONFIG_LIMIT = 512 * 1024
-VALID_PROFILES = frozenset({'mixed', 'single', 'custom', 'codex-only', 'antigravity-only'})
+VALID_PROFILES = frozenset({
+    'mixed',
+    'single',
+    'custom',
+    'codex-only',
+    'antigravity-only',
+    'claude-only',
+})
 DEFAULT_PAIR = {'implementer': 'codex', 'reviewer': 'antigravity'}
 
 

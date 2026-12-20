@@ -7,5 +7,5 @@ Each file must define `get_adapter()` returning an object matching `ProviderAdap
 during normal workflow commands.
 
 - Files here are preserved across `install.py --upgrade`.
-- Built-in providers (`codex`, `antigravity`) cannot be overridden.
+- Built-in providers (`codex`, `antigravity`, `claude`) cannot be overridden.
 - Run `python3 .diffpunk/diffpunk.py providers` to verify discovered adapters.

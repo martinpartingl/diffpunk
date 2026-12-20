@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated local CLI stub for offline testing of Codex and Antigravity adapters."""
+"""Simulated local CLI stub for offline testing of Codex, Antigravity, and Claude adapters."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def extract_prompt(name: str, args: list[str]) -> str:
-    if name == 'codex':
+    if name in ('codex', 'claude'):
         return sys.stdin.read()
     for flag in ('--print', '-p'):
         if flag in args:
@@ -22,8 +22,11 @@ def main() -> None:
     name = Path(sys.argv[0]).name
     if '--help' in args:
         print(
-            '--json --sandbox --output-last-message --model --config '
-            '--output-format --effort --mode --print'
+            '--json --ephemeral --sandbox --output-last-message --model --config '
+            '--output-format --effort --mode --print '
+            '--disable-slash-commands --no-server '
+            '--permission-mode --setting-sources --strict-mcp-config --tools '
+            '--no-session-persistence'
         )
         sys.exit(0)
     if '--version' in args:
@@ -45,8 +48,16 @@ def main() -> None:
     if mode == 'benign-stderr' and role == 'reviewer':
         print('debug: unit test test_access_denied passed cleanly', file=sys.stderr)
 
-    if name == 'agy' and role in ('reviewer', 'documentation', 'mr-reviewer'):
-        if mode in ('bash-denied', 'structured-denial') and role == 'reviewer':
+    if name in ('agy', 'claude') and role in ('reviewer', 'documentation', 'mr-reviewer'):
+        if mode == 'review-no-shell':
+            if (
+                'Do not call Bash' not in prompt
+                or 'built-in read-only file inspection' not in prompt
+                or 'approved local validation commands on this exact candidate successfully'
+                not in prompt
+            ):
+                sys.exit(8)
+        if name == 'agy' and mode in ('bash-denied', 'structured-denial') and role == 'reviewer':
             denied_text = (
                 '' if mode == 'bash-denied' else json.dumps({'verdict': 'PASS', 'findings': []})
             )
@@ -63,14 +74,39 @@ def main() -> None:
                 })
             )
             sys.exit(0)
-        if mode == 'review-no-shell':
-            if (
-                'Do not call Bash' not in prompt
-                or 'built-in read-only file inspection' not in prompt
-                or 'approved local validation commands on this exact candidate successfully'
-                not in prompt
-            ):
-                sys.exit(8)
+        if name == 'claude' and mode == 'claude-denial' and role == 'reviewer':
+            print(
+                json.dumps({
+                    'type': 'result',
+                    'subtype': 'success',
+                    'is_error': False,
+                    'result': json.dumps({'verdict': 'PASS', 'findings': []}),
+                    'permission_denials': [{'tool_name': 'Bash'}],
+                })
+            )
+            sys.exit(0)
+        if name == 'claude' and mode == 'claude-error' and role == 'reviewer':
+            print(
+                json.dumps({
+                    'type': 'result',
+                    'subtype': 'error_during_execution',
+                    'is_error': True,
+                    'result': 'internal error',
+                    'permission_denials': [],
+                })
+            )
+            sys.exit(0)
+        if name == 'claude' and mode == 'claude-subtype-error' and role == 'reviewer':
+            print(
+                json.dumps({
+                    'type': 'result',
+                    'subtype': 'error_max_turns',
+                    'is_error': False,
+                    'result': json.dumps({'verdict': 'PASS', 'findings': []}),
+                    'permission_denials': [],
+                })
+            )
+            sys.exit(0)
 
     if role == 'implementer':
         parity = Path('parity.py')
@@ -120,6 +156,18 @@ def main() -> None:
         if mode == 'codex-model':
             event['model'] = 'codex-reported-v1'
         print(json.dumps(event))
+    elif name == 'claude':
+        print(
+            json.dumps({
+                'type': 'result',
+                'subtype': 'success',
+                'is_error': False,
+                'result': text,
+                'permission_denials': [],
+                'usage': {'input_tokens': 51, 'output_tokens': 19},
+                'modelUsage': {'claude-opus-4-6': {'inputTokens': 51, 'outputTokens': 19}},
+            })
+        )
     else:
         print(
             json.dumps({

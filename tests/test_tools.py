@@ -39,6 +39,7 @@ class ToolsTests(WorkspaceFixture):
             self.assertIn(f'{prefix}/payload/.diffpunk/LICENSE', names)
             self.assertIn(f'{prefix}/payload/.diffpunk/preset_store.py', names)
             self.assertIn(f'{prefix}/payload/.diffpunk/presets/README.md', names)
+            self.assertIn(f'{prefix}/payload/.diffpunk/providers/claude.py', names)
             self.assertIn(f'{prefix}/docs/configuration.md', names)
             self.assertIn(f'{prefix}/docs/workflow.md', names)
             self.assertIn(f'{prefix}/docs/stacks.md', names)

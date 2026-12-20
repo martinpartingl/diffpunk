@@ -104,6 +104,23 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(plan['settings']['reviewer']['provider'], 'codex')
         self.assertEqual(plan['estimated_initial_calls'], 1)
 
+    def test_reverse_interactive_falls_back_to_role_pair_when_routing_pair_absent(self) -> None:
+        self.cfg['routing'].pop('pair', None)
+        self.cfg['profile'] = 'mixed'
+        self.cfg['roles']['implementer']['provider'] = 'codex'
+        self.cfg['roles']['reviewer']['provider'] = 'claude'
+        for tier_entries in self.cfg['routing']['tiers'].values():
+            tier_entries.pop('implementer', None)
+            tier_entries.pop('reviewer', None)
+
+        swapped = self.route(raw=LOW, interactive='claude')
+        self.assertEqual(swapped['settings']['implementer']['provider'], 'claude')
+        self.assertEqual(swapped['settings']['reviewer']['provider'], 'codex')
+
+        unrelated = self.route(raw=LOW, interactive='antigravity')
+        self.assertEqual(unrelated['settings']['implementer']['provider'], 'antigravity')
+        self.assertEqual(unrelated['settings']['reviewer']['provider'], 'claude')
+
 
 class AdaptiveIntegration(WorkspaceFixture):
     def test_plan_no_model(self) -> None:

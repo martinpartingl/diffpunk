@@ -30,7 +30,7 @@ python3 .diffpunk/diffpunk.py role reviewer --model default --effort default
 ```
 
 - Profiles: `mixed` (`profile mixed` / `profile pair`), `<provider>-only` (`profile single`), `custom` (auto-set by `role --provider`). See [docs/configuration.md](docs/configuration.md).
-- `--model default` / `--effort default` clears pins to `null`. Known `supported_efforts`: `codex` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`), `antigravity` (`low`, `medium`, `high`, `xhigh`, `max`); unrecognized safe tokens warn on `stderr` and still pass through.
+- `--model default` / `--effort default` clears pins to `null`. Known `supported_efforts`: `codex` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`), `antigravity` (`none`, `low`, `medium`, `high`, `xhigh`, `max`), `claude` (`low`, `medium`, `high`, `xhigh`, `max`); unrecognized safe tokens warn on `stderr` and still pass through.
 
 ## Named Presets (`.diffpunk/presets/`)
 

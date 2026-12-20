@@ -38,7 +38,14 @@ class CodexAdapter:
             check=False,
         )
         text = result.stdout + result.stderr
-        required = ('--json', '--sandbox', '--output-last-message', '--model', '--config')
+        required = (
+            '--json',
+            '--ephemeral',
+            '--sandbox',
+            '--output-last-message',
+            '--model',
+            '--config',
+        )
         missing = [flag for flag in required if flag not in text]
         if result.returncode or missing:
             raise local_state.Block(f'codex help does not expose required flags: {missing}')
@@ -67,6 +74,7 @@ class CodexAdapter:
             self.executable,
             'exec',
             '--json',
+            '--ephemeral',
             '--sandbox',
             'workspace-write' if writable else 'read-only',
             '--output-last-message',
@@ -97,8 +105,18 @@ class CodexAdapter:
                 raise local_state.Block('Codex emitted a non-object JSON event')
             events.append(parsed)
 
-        if not any(item.get('type') == 'turn.completed' for item in events) or any(
-            item.get('type') in ('turn.failed', 'error') for item in events
+        last_completed_idx = next(
+            (
+                idx
+                for idx in range(len(events) - 1, -1, -1)
+                if events[idx].get('type') == 'turn.completed'
+            ),
+            None,
+        )
+        if (
+            last_completed_idx is None
+            or any(item.get('type') == 'turn.failed' for item in events)
+            or any(item.get('type') == 'error' for item in events[last_completed_idx + 1 :])
         ):
             raise local_state.Block('Codex did not emit successful turn.completed')
 

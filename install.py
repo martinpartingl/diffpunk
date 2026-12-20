@@ -160,6 +160,12 @@ def run_install(project: Path, *, do_install: bool, do_upgrade: bool) -> None:
             prefix = '' if do_install else 'WOULD '
             action = 'UPGRADE ' if prior is not None else 'INSTALL '
             print(f'{prefix}{action}{dst.relative_to(root)}')
+        legacy_claude = root / '.diffpunk/providers/custom/claude.py'
+        if do_upgrade and (legacy_claude.exists() or legacy_claude.is_symlink()):
+            print(
+                'NOTE: .diffpunk/providers/custom/claude.py is now shadowed by the built-in '
+                "'claude' provider adapter and can be safely removed."
+            )
 
         if do_install:
             made: list[tuple[Path, bytes | None]] = []

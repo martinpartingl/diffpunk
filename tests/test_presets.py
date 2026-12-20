@@ -7,21 +7,21 @@ from typing import Any
 
 from helpers import CONSENT_ALL, ROOT, WorkspaceFixture
 
-CUSTOM_CLAUDE_SOURCE = '''from __future__ import annotations
+CUSTOM_AI_SOURCE = '''from __future__ import annotations
 import json, shutil, subprocess
 from pathlib import Path
 import local_state
 from providers import ProviderInvocation, ProviderResult
 
-class ClaudeAdapter:
-    name = 'claude'
+class CustomAiAdapter:
+    name = 'custom-ai'
     executable = 'codex'
     supported_efforts = frozenset({'low', 'medium', 'high'})
 
     def check_cli(self) -> str:
         if not shutil.which(self.executable):
-            raise local_state.Block('claude missing')
-        return 'claude-fake 1.0'
+            raise local_state.Block('custom-ai missing')
+        return 'custom-ai-fake 1.0'
 
     def build_invocation(self, *, role, writable, model, effort, prompt, answer_path):
         cmd = [
@@ -40,14 +40,14 @@ class ClaudeAdapter:
         raw = local_state.read_file(log_dir / 'stdout', 1024 * 1024).decode('utf-8', errors='replace')
         events = [json.loads(line) for line in raw.splitlines() if line.strip()]
         if not any(item.get('type') == 'turn.completed' for item in events):
-            raise local_state.Block('claude failed')
-        return ProviderResult(reported_model=None, usage=None)
+            raise local_state.Block('custom-ai failed')
+        return ProviderResult(text='ok', reported_model=None, usage=None)
 
     def review_prompt_addendum(self, *, tests_verified_count):
         return ''
 
 def get_adapter():
-    return ClaudeAdapter()
+    return CustomAiAdapter()
 '''
 
 
@@ -227,11 +227,7 @@ class PresetTests(WorkspaceFixture):
         self.assertEqual(cfg_single['profile'], 'codex-only')
         self.assertNotIn('pair', cfg_single['routing'])
 
-        # 3-provider preset auto-derives profile='custom' with no pair.
-        (self.repo / '.diffpunk/providers/custom/claude.py').write_text(
-            CUSTOM_CLAUDE_SOURCE,
-            encoding='utf-8',
-        )
+        # 3-provider built-in preset auto-derives profile='custom' with no pair.
         three_way = presets_dir / 'three-way.json'
         three_way.write_text(
             json.dumps({
@@ -425,10 +421,10 @@ class PresetTests(WorkspaceFixture):
         self.assertTrue(listed['econ-only']['active'])
 
     def test_preset_recovers_after_custom_provider_adapter_is_removed(self) -> None:
-        claude_path = self.repo / '.diffpunk/providers/custom/claude.py'
-        claude_path.write_text(CUSTOM_CLAUDE_SOURCE, encoding='utf-8')
-        self.call('role', 'architect', '--provider', 'claude', '--model', 'opus')
-        claude_path.unlink()
+        custom_path = self.repo / '.diffpunk/providers/custom/custom_ai.py'
+        custom_path.write_text(CUSTOM_AI_SOURCE, encoding='utf-8')
+        self.call('role', 'architect', '--provider', 'custom-ai', '--model', 'opus')
+        custom_path.unlink()
 
         presets_dir = self.repo / '.diffpunk/presets'
         presets_dir.mkdir(exist_ok=True)
@@ -503,16 +499,16 @@ class PresetTests(WorkspaceFixture):
         self.assertEqual(final_state['status'], 'APPLIED')
 
     def test_effort_only_preset_loads_custom_provider_retained_in_routing_pair(self) -> None:
-        (self.repo / '.diffpunk/providers/custom/claude.py').write_text(
-            CUSTOM_CLAUDE_SOURCE,
+        (self.repo / '.diffpunk/providers/custom/custom_ai.py').write_text(
+            CUSTOM_AI_SOURCE,
             encoding='utf-8',
         )
-        self.call('profile', 'pair', 'codex', 'claude')
+        self.call('profile', 'pair', 'codex', 'custom-ai')
         for role in ('reviewer', 'documentation', 'mr-reviewer'):
             self.call('role', role, '--provider', 'antigravity')
         cfg = json.loads(self.config.read_text(encoding='utf-8'))
         self.assertEqual(cfg['profile'], 'custom')
-        self.assertEqual(cfg['routing']['pair'], {'implementer': 'codex', 'reviewer': 'claude'})
+        self.assertEqual(cfg['routing']['pair'], {'implementer': 'codex', 'reviewer': 'custom-ai'})
 
         presets_dir = self.repo / '.diffpunk/presets'
         presets_dir.mkdir(exist_ok=True)

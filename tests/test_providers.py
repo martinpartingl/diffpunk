@@ -72,7 +72,8 @@ class ProviderTests(WorkspaceFixture):
     def test_providers_command_lists_builtin_adapters_without_creating_state(self) -> None:
         self.assertFalse(self.state.exists())
         listed = json.loads(self.call('providers').stdout)
-        self.assertEqual([item['name'] for item in listed], ['codex', 'antigravity'])
+        self.assertEqual([item['name'] for item in listed], ['codex', 'antigravity', 'claude'])
+        self.assertTrue(all(item['source'] == 'built-in' for item in listed))
         self.assertFalse(self.state.exists())
 
     def test_codex_non_dict_jsonl_blocks_cleanly_instead_of_crashing(self) -> None:
@@ -301,3 +302,215 @@ class ProviderTests(WorkspaceFixture):
                 answer_path=self.base / 'answer.txt',
             )
             self.assertIn(f'model_reasoning_effort="{effort}"', inv.argv)
+
+    def test_builtin_claude_adapter_end_to_end_and_fail_closed_checks(self) -> None:
+        # Built-in claude works in single, paired, and 3-provider setups without custom files.
+        self.call('profile', 'pair', 'codex', 'claude')
+        self.call('role', 'reviewer', '--model', 'opus', '--effort', 'high')
+        self.call('on')
+        self.start(mode='review-no-shell')
+        run, state = self.last()
+        self.assertEqual(state['status'], 'DONE')
+        rev_cmd = json.loads(
+            next((run / 'logs').glob('*-reviewer/command.json')).read_text(encoding='utf-8')
+        )['argv']
+        self.assertEqual(rev_cmd[0], 'claude')
+        self.assertIn('--print', rev_cmd)
+        self.assertIn('--no-session-persistence', rev_cmd)
+        self.assertEqual(rev_cmd[rev_cmd.index('--setting-sources') + 1], 'user')
+        self.assertIn('--strict-mcp-config', rev_cmd)
+        self.assertEqual(rev_cmd[rev_cmd.index('--permission-mode') + 1], 'dontAsk')
+        self.assertEqual(rev_cmd[rev_cmd.index('--tools') + 1], 'Read,Glob,Grep')
+        self.assertNotIn('--disallowedTools', rev_cmd)
+        self.assertEqual(rev_cmd[rev_cmd.index('--model') + 1], 'opus')
+        self.assertEqual(rev_cmd[rev_cmd.index('--effort') + 1], 'high')
+
+        # Reported model extracted cleanly from modelUsage into local history.
+        self.call('apply', run.name, '--confirm')
+        details = json.loads(self.call('history', '--details').stdout)
+        rev = next(r for r in details if r['role'] == 'reviewer')
+        self.assertEqual(rev['provider'], 'claude')
+        self.assertEqual(rev['reported_model'], 'claude-opus-4-6')
+        self.git('checkout', '--', 'parity.py')
+
+        # Fail closed on permission_denials, is_error, and non-success subtype.
+        for fail_mode, expected in (
+            ('claude-denial', 'permission denial (Bash)'),
+            ('claude-error', 'error response'),
+            ('claude-subtype-error', 'subtype not success'),
+        ):
+            res = self.start(mode=fail_mode, ok=False)
+            self.assertIn(expected, res.stderr)
+
+        # claude-only profile uses acceptEdits + allowlisted edit tools for writable implementer stage.
+        self.call('profile', 'single', 'claude')
+        cfg = json.loads(self.config.read_text(encoding='utf-8'))
+        self.assertEqual(cfg['profile'], 'claude-only')
+        doc = self.call('doctor')
+        self.assertIn('claude claude fake 1.0', doc.stdout)
+        self.start()
+        runs = sorted(p for p in self.state.iterdir() if p.is_dir() and len(p.name) == 12)
+        latest = max(runs, key=lambda p: (p / 'state.json').stat().st_mtime)
+        impl_cmd = json.loads(
+            next((latest / 'logs').glob('*-implementer/command.json')).read_text(encoding='utf-8')
+        )['argv']
+        self.assertEqual(impl_cmd[impl_cmd.index('--setting-sources') + 1], 'user')
+        self.assertIn('--strict-mcp-config', impl_cmd)
+        self.assertEqual(impl_cmd[impl_cmd.index('--permission-mode') + 1], 'acceptEdits')
+        self.assertEqual(
+            impl_cmd[impl_cmd.index('--tools') + 1],
+            'Read,Glob,Grep,Edit,Write,NotebookEdit',
+        )
+        self.assertNotIn('--disallowedTools', impl_cmd)
+
+    def test_claude_model_usage_multi_key_and_tie(self) -> None:
+        sys.path.insert(0, str(ROOT / 'payload/.diffpunk'))
+        from providers.claude import ClaudeAdapter  # noqa: E402
+
+        adapter = ClaudeAdapter()
+        log_dir = self.base / 'claude-logs'
+        log_dir.mkdir()
+
+        # Multi-key modelUsage selects the unique dominant model by (outputTokens, inputTokens).
+        (log_dir / 'stdout').write_text(
+            json.dumps({
+                'type': 'result',
+                'subtype': 'success',
+                'is_error': False,
+                'result': 'ok',
+                'permission_denials': [],
+                'modelUsage': {
+                    'claude-haiku-4-5': {'inputTokens': 200, 'outputTokens': 15},
+                    'claude-opus-4-6': {'inputTokens': 150, 'outputTokens': 90},
+                },
+            }),
+            encoding='utf-8',
+        )
+        res = adapter.parse_response(log_dir)
+        self.assertEqual(res.reported_model, 'claude-opus-4-6')
+
+        # Exact tie stays conservative and reports None.
+        (log_dir / 'stdout').write_text(
+            json.dumps({
+                'type': 'result',
+                'subtype': 'success',
+                'is_error': False,
+                'result': 'ok',
+                'permission_denials': [],
+                'modelUsage': {
+                    'claude-sonnet-4-6': {'inputTokens': 100, 'outputTokens': 50},
+                    'claude-opus-4-6': {'inputTokens': 100, 'outputTokens': 50},
+                },
+            }),
+            encoding='utf-8',
+        )
+        tie = adapter.parse_response(log_dir)
+        self.assertIsNone(tie.reported_model)
+
+    def test_legacy_custom_claude_file_is_shadowed_without_executing(self) -> None:
+        marker = self.base / 'legacy-claude-executed'
+        custom_dir = self.repo / '.diffpunk/providers/custom'
+        legacy = custom_dir / 'claude.py'
+        legacy.write_text(
+            'from pathlib import Path\n'
+            f'Path({str(marker)!r}).write_text("executed", encoding="utf-8")\n'
+            'raise RuntimeError("legacy custom/claude.py must not execute")\n',
+            encoding='utf-8',
+        )
+
+        listed = self.call('providers')
+        self.assertFalse(marker.exists())
+        self.assertIn('WARNING: Legacy .diffpunk/providers/custom/claude.py is ignored', listed.stderr)
+        names = {item['name']: item['source'] for item in json.loads(listed.stdout)}
+        self.assertEqual(names['claude'], 'built-in')
+
+        # Configuring built-in claude also works cleanly without loading legacy custom/claude.py.
+        self.call('profile', 'single', 'claude')
+        self.assertFalse(marker.exists())
+        self.call('doctor')
+        self.assertFalse(marker.exists())
+
+        # Any other custom file attempting to hijack built-in name 'claude' still fails closed.
+        legacy.unlink()
+        (custom_dir / 'hijack.py').write_text(
+            'class Fake:\n'
+            '    name = "claude"\n'
+            '    executable = "claude"\n'
+            '    supported_efforts = frozenset({"low"})\n'
+            '    def check_cli(self): return "1.0"\n'
+            '    def build_invocation(self, **kw): pass\n'
+            '    def parse_response(self, log_dir): pass\n'
+            '    def review_prompt_addendum(self, *, tests_verified_count): return ""\n'
+            'def get_adapter(): return Fake()\n',
+            encoding='utf-8',
+        )
+        bad = self.call('providers', ok=False)
+        self.assertIn('cannot override built-in provider: claude', bad.stderr)
+
+    def test_codex_ephemeral_and_transient_error_handling(self) -> None:
+        sys.path.insert(0, str(ROOT / 'payload/.diffpunk'))
+        import local_state  # noqa: E402
+        from providers.codex import CodexAdapter  # noqa: E402
+
+        adapter = CodexAdapter()
+        inv = adapter.build_invocation(
+            role='implementer',
+            writable=True,
+            model=None,
+            effort='medium',
+            prompt='hello',
+            answer_path=self.base / 'answer.txt',
+        )
+        self.assertIn('--ephemeral', inv.argv)
+
+        log_dir = self.base / 'codex-logs'
+        log_dir.mkdir()
+        (log_dir / 'answer.txt').write_text('Implemented.', encoding='utf-8')
+
+        # Transient error before turn.completed should not fail a recovered run.
+        (log_dir / 'stdout').write_text(
+            json.dumps({'type': 'error', 'message': 'reconnecting...'}) + '\n'
+            + json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 12}}) + '\n',
+            encoding='utf-8',
+        )
+        res = adapter.parse_response(log_dir)
+        self.assertEqual(res.text, 'Implemented.')
+
+        # Terminal error after turn.completed still fails closed.
+        (log_dir / 'stdout').write_text(
+            json.dumps({'type': 'turn.completed'}) + '\n'
+            + json.dumps({'type': 'error', 'message': 'stream aborted'}) + '\n',
+            encoding='utf-8',
+        )
+        with self.assertRaises(local_state.Block):
+            adapter.parse_response(log_dir)
+
+        # turn.failed always fails closed.
+        (log_dir / 'stdout').write_text(
+            json.dumps({'type': 'turn.failed'}) + '\n'
+            + json.dumps({'type': 'turn.completed'}) + '\n',
+            encoding='utf-8',
+        )
+        with self.assertRaises(local_state.Block):
+            adapter.parse_response(log_dir)
+
+    def test_antigravity_isolation_flags_and_none_effort(self) -> None:
+        res = self.call('role', 'reviewer', '--tier', 'economy', '--effort', 'none')
+        self.assertEqual(res.stderr.strip(), '')
+
+        sys.path.insert(0, str(ROOT / 'payload/.diffpunk'))
+        from providers.antigravity import AntigravityAdapter  # noqa: E402
+
+        adapter = AntigravityAdapter()
+        self.assertIn('none', adapter.supported_efforts)
+        inv = adapter.build_invocation(
+            role='reviewer',
+            writable=False,
+            model=None,
+            effort='none',
+            prompt='review prompt',
+            answer_path=self.base / 'answer.txt',
+        )
+        self.assertIn('--sandbox', inv.argv)
+        self.assertIn('--disable-slash-commands', inv.argv)
+        self.assertIn('--no-server', inv.argv)

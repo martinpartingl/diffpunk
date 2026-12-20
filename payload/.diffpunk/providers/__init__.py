@@ -7,10 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import local_state
-from providers import antigravity, codex
+from providers import antigravity, claude, codex
 from providers.base import ProviderAdapter, ProviderInvocation, ProviderResult
 
+BUILTIN_NAMES = frozenset({'codex', 'antigravity', 'claude'})
+LEGACY_SHADOWED_FILES = frozenset({'claude.py'})
+
 __all__ = [
+    'BUILTIN_NAMES',
     'ProviderAdapter',
     'ProviderInvocation',
     'ProviderRegistry',
@@ -22,9 +26,15 @@ __all__ = [
 class ProviderRegistry:
     """Registry of built-in and optional project-local provider adapters."""
 
-    def __init__(self, adapters: dict[str, ProviderAdapter]) -> None:
+    def __init__(
+        self,
+        adapters: dict[str, ProviderAdapter],
+        *,
+        warnings: Iterable[str] = (),
+    ) -> None:
         self._adapters = dict(adapters)
         self._cli_cache: dict[str, str] = {}
+        self.warnings: tuple[str, ...] = tuple(warnings)
 
     def names(self) -> tuple[str, ...]:
         return tuple(self._adapters)
@@ -55,7 +65,7 @@ class ProviderRegistry:
                 'name': name,
                 'executable': adapter.executable,
                 'supported_efforts': sorted(adapter.supported_efforts),
-                'source': 'built-in' if name in ('codex', 'antigravity') else 'custom',
+                'source': 'built-in' if name in BUILTIN_NAMES else 'custom',
             })
         return result
 
@@ -110,6 +120,7 @@ def _load_custom_adapters(
     custom_dir: Path,
     *,
     only_names: Iterable[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> dict[str, ProviderAdapter]:
     if not custom_dir.exists():
         return {}
@@ -136,6 +147,14 @@ def _load_custom_adapters(
     for entry in sorted(custom_dir.iterdir()):
         if entry.name.startswith('_') or entry.suffix != '.py':
             continue
+        if entry.name in LEGACY_SHADOWED_FILES:
+            if warnings is not None:
+                stem = entry.stem
+                warnings.append(
+                    f"Legacy .diffpunk/providers/custom/{entry.name} is ignored because "
+                    f"'{stem}' is now a built-in provider; you may remove the custom file."
+                )
+            continue
         adapter = _load_single_adapter_file(entry)
         if adapter.name in loaded:
             raise ValueError(f'Duplicate custom provider name: {adapter.name}')
@@ -153,7 +172,9 @@ def load_registry(
     adapters: dict[str, ProviderAdapter] = {
         'codex': _validate_adapter(codex.get_adapter(), 'providers/codex.py'),
         'antigravity': _validate_adapter(antigravity.get_adapter(), 'providers/antigravity.py'),
+        'claude': _validate_adapter(claude.get_adapter(), 'providers/claude.py'),
     }
+    load_warnings: list[str] = []
     if include_custom or custom_names is not None:
         package_dir = (
             (base_dir / 'providers') if base_dir is not None else Path(__file__).resolve().parent
@@ -162,8 +183,9 @@ def load_registry(
         for name, adapter in _load_custom_adapters(
             package_dir / 'custom',
             only_names=selected,
+            warnings=load_warnings,
         ).items():
             if name in adapters:
                 raise ValueError(f'Custom provider cannot override built-in provider: {name}')
             adapters[name] = adapter
-    return ProviderRegistry(adapters)
+    return ProviderRegistry(adapters, warnings=load_warnings)
