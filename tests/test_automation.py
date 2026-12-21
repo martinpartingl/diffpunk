@@ -73,7 +73,7 @@ class AutomationTests(WorkspaceFixture):
 
     def test_auto_shares_then_reports_all_required_reviews_and_applies_exact_candidate(self) -> None:
         self.call('on')
-        self.call('role', 'reviewer', '--model', 'gemini-test')
+        self.call('role', 'reviewer', '--model', 'claude-test')
         self.call('automation', 'auto')
         head = self.git('rev-parse', 'HEAD').stdout
         (self.repo / 'unrelated.txt').write_text('leave me alone', encoding='utf-8')
@@ -84,7 +84,7 @@ class AutomationTests(WorkspaceFixture):
             [(x['role'], x['provider']) for x in shares],
             [
                 ('implementer', 'codex'),
-                ('reviewer', 'antigravity'),
+                ('reviewer', 'claude'),
                 ('documentation', 'antigravity'),
                 ('mr-reviewer', 'antigravity'),
             ],
@@ -93,8 +93,8 @@ class AutomationTests(WorkspaceFixture):
         verdicts = self.events(result, 'REVIEW_RESULT')
         self.assertEqual([x['role'] for x in verdicts], ['reviewer', 'documentation', 'mr-reviewer'])
         self.assertTrue(all(x['verdict'] == 'PASS' and x['findings'] == [] for x in verdicts))
-        self.assertEqual(verdicts[0]['requested_model'], 'gemini-test')
-        self.assertEqual(verdicts[0]['reported_model'], 'fake-model')
+        self.assertEqual(verdicts[0]['requested_model'], 'claude-test')
+        self.assertEqual(verdicts[0]['reported_model'], 'claude-opus-4-6')
         self.assertLess(result.stdout.index('REVIEW_RESULT'), result.stdout.index('AUTO_APPLY_START'))
         self.assertLess(
             result.stdout.index('AUTO_APPLY_START'),

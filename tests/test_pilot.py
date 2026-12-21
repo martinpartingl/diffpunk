@@ -26,7 +26,7 @@ class Pilot(WorkspaceFixture):
         )
         self.assertFalse(any(x.is_dir() for x in self.state.iterdir()))
 
-    def test_mixed_apply_preserves_unrelated(self) -> None:
+    def test_default_three_provider_apply_preserves_unrelated(self) -> None:
         self.call('on')
         (self.repo / 'unrelated.txt').write_text('user edit', encoding='utf-8')
         self.start(extra=('--test-strategy', '--mr-review'))
@@ -35,7 +35,10 @@ class Pilot(WorkspaceFixture):
         self.assertIn('NotImplementedError', (self.repo / 'parity.py').read_text(encoding='utf-8'))
         self.assertTrue((run / 'change.patch').exists())
         logs = [json.loads(p.read_text(encoding='utf-8')) for p in (run / 'logs').glob('*/request.json')]
-        self.assertEqual({entry['provider'] for entry in logs if 'provider' in entry}, {'codex', 'antigravity'})
+        self.assertEqual(
+            {entry['provider'] for entry in logs if 'provider' in entry},
+            {'codex', 'antigravity', 'claude'},
+        )
         self.call('apply', run.name, ok=False)
         self.call('apply', run.name, '--confirm')
         self.assertIn('n % 2', (self.repo / 'parity.py').read_text(encoding='utf-8'))
@@ -57,6 +60,51 @@ class Pilot(WorkspaceFixture):
         self.call('on')
         self.start()
         self.assertEqual(self.last()[1]['status'], 'DONE')
+
+    def test_profile_commands_reset_all_role_pins_and_restore_tier_efforts(self) -> None:
+        self.call('on')
+        self.call('mode', 'quality')
+        before = self.config.read_bytes()
+        cases = (
+            (('single', 'codex'), 'codex-only', 'codex', 'codex'),
+            (('single', 'claude'), 'claude-only', 'claude', 'claude'),
+            (('antigravity-only',), 'antigravity-only', 'antigravity', 'antigravity'),
+            (('mixed',), 'mixed', 'codex', 'antigravity'),
+            (('pair', 'antigravity', 'claude'), 'mixed', 'antigravity', 'claude'),
+        )
+        for args, profile, implementer, reviewer in cases:
+            with self.subTest(profile=args):
+                self.config.write_bytes(before)
+                self.call('profile', *args)
+                cfg = json.loads(self.config.read_text(encoding='utf-8'))
+                self.assertEqual(cfg['profile'], profile)
+                self.assertTrue(cfg['enabled'])
+                self.assertEqual(cfg['routing']['mode'], 'quality')
+                for role, setting in cfg['roles'].items():
+                    expected = (
+                        implementer if role in ('architect', 'implementer', 'test-strategist')
+                        else reviewer
+                    )
+                    self.assertEqual(setting, {'provider': expected, 'model': None, 'effort': None})
+                self.assertEqual(cfg['routing']['tiers'], {
+                    tier: {role: {'effort': effort} for role in cfg['roles']}
+                    for tier, effort in (('economy', 'low'), ('balanced', 'medium'), ('quality', 'high'))
+                })
+                if profile == 'mixed':
+                    self.assertEqual(cfg['routing']['pair'], {
+                        'implementer': implementer, 'reviewer': reviewer,
+                    })
+                else:
+                    self.assertNotIn('pair', cfg['routing'])
+                doctor_lines = self.call('doctor').stdout.splitlines()
+                checked = {line.split()[0] for line in doctor_lines if 'fake 1.0' in line}
+                self.assertEqual(checked, {implementer, reviewer})
+
+        # Selecting the same profile again also resets explicit pins.
+        expected_cfg = json.loads(self.config.read_text(encoding='utf-8'))
+        self.call('role', 'implementer', '--model', 'pinned-model', '--effort', 'high')
+        self.call('profile', 'pair', 'antigravity', 'claude')
+        self.assertEqual(json.loads(self.config.read_text(encoding='utf-8')), expected_cfg)
 
     def test_reverse_mixed_with_model_flags(self) -> None:
         self.call(
@@ -134,6 +182,7 @@ class Pilot(WorkspaceFixture):
 
     def test_permission_denial_and_invalid_verdict(self) -> None:
         self.call('on')
+        self.call('role', 'reviewer', '--provider', 'antigravity')
         self.start(mode='deny', ok=False)
         run, state = self.last()
         self.assertIn('permission denial', state['error'])

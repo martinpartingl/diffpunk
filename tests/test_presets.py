@@ -130,7 +130,7 @@ class PresetTests(WorkspaceFixture):
         self.assertFalse(self.state.exists())
 
         # Save current setup as a named preset.
-        self.call('preset', 'save', 'primary', '--description', 'Default mixed setup')
+        self.call('preset', 'save', 'primary', '--description', 'Default three-provider setup')
         preset_file = self.repo / '.diffpunk/presets/primary.json'
         self.assertTrue(preset_file.is_file())
         self.assertEqual(preset_file.stat().st_mode & 0o777, 0o644)
@@ -145,7 +145,7 @@ class PresetTests(WorkspaceFixture):
         self.assertEqual(listed[0]['name'], 'primary')
         self.assertEqual(listed[0]['description'], 'Updated')
         self.assertTrue(listed[0]['active'])
-        self.assertEqual(listed[0]['providers'], ['antigravity', 'codex'])
+        self.assertEqual(listed[0]['providers'], ['antigravity', 'claude', 'codex'])
 
         shown = json.loads(self.call('preset', 'show', 'primary').stdout)
         self.assertEqual(shown['description'], 'Updated')
@@ -363,6 +363,7 @@ class PresetTests(WorkspaceFixture):
 
     def test_effort_only_preset_in_custom_profile_preserves_custom_and_reviewer(self) -> None:
         # Entering custom profile while keeping 3+3 providers must not silently flip back to mixed.
+        self.call('profile', 'mixed')
         self.call('role', 'reviewer', '--provider', 'antigravity', '--model', 'pinned-rev')
         cfg_before = json.loads(self.config.read_text(encoding='utf-8'))
         self.assertEqual(cfg_before['profile'], 'custom')

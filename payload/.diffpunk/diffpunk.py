@@ -138,7 +138,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser(
         'profile',
-        help='Select provider profile (mixed, <provider>-only, single, pair)',
+        help='Select provider profile and reset role model/effort pins',
+        description=(
+            'Select mixed, <provider>-only, single <provider>, or pair <impl> <reviewer>. '
+            'Resets all role model/effort pins and restores basic tier efforts.'
+        ),
     )
     q.add_argument('spec', nargs='+')
 

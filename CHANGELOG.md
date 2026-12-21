@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New installations use a three-provider model preset with GPT-6.2 Sol and GPT-6.3 Astra for architecture and implementation, Claude Sonnet 5.6 and Opus 5.6 for review, and Gemini Helium and Neon for test strategy, documentation, and merge-request review. In custom profiles with three or more configured providers, interactive runs select a different reviewer provider when necessary, preferring the configured `mr-reviewer` settings at the selected tier.
+- Explicit single-provider and paired profile selection resets model/effort pins across every role and restores portable tier efforts (`low`, `medium`, `high`) where supported by the adapter.
 - Hardened **OpenAI Codex CLI** (`codex`) adapter with `--ephemeral` (prevents persisting snapshots into `~/.codex/sessions`) and refined JSONL parsing so transient `error` events before a final `turn.completed` no longer block recovered runs while `turn.failed` and trailing/fatal `error` events still fail closed.
 - Hardened **Google Antigravity CLI** (`agy`) adapter with `--disable-slash-commands` (prevents snapshot `.agents/skills/` expansion in print mode), `--no-server` (keeps execution inside DiffPunk's process group for clean timeout termination), and added `none` to `AntigravityAdapter.supported_efforts`.
 

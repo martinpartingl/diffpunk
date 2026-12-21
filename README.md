@@ -18,7 +18,7 @@ Nothing is installed into `$HOME/.codex`, `$HOME/.gemini`, `$HOME/.claude`, or `
 - macOS or Linux (POSIX). On **Windows**, run inside **WSL2** with the repository on the Linux filesystem (e.g., `~/projects/...`, not `/mnt/c/...`); native Windows (PowerShell / `cmd.exe`) is not supported because DiffPunk relies on POSIX `fcntl.flock`, `dir_fd`/`O_NOFOLLOW` guards, and process groups.
 - Python 3.9+ (standard library only — zero PyPI dependencies)
 - Git
-- One or more authenticated provider CLIs on `PATH` (e.g., `codex`, `agy`, `claude`, or your custom adapter binary)
+- Authenticated provider CLIs on `PATH` with access to the configured models. The default preset uses `codex`, `agy`, and `claude` (Claude Code v2.1.354+ for Claude 5.6); `profile single <provider>` and `profile pair <impl> <reviewer>` support smaller provider setups.
 
 ## Installation & Upgrade
 
@@ -36,6 +36,12 @@ Fresh installations start **OFF** (`enabled: false`, `automation: manual`). For 
 ```bash
 python3 create_smoke.py /tmp/diffpunk-smoke
 cd /tmp/diffpunk-smoke
+
+# The default uses all three provider CLIs and the pinned models.
+# If you have fewer CLIs or lack access to the models, select a profile before doctor:
+# python3 .diffpunk/diffpunk.py profile single codex
+# python3 .diffpunk/diffpunk.py profile pair codex antigravity
+
 python3 .diffpunk/diffpunk.py doctor
 python3 .diffpunk/diffpunk.py providers
 python3 .diffpunk/diffpunk.py stacks --check

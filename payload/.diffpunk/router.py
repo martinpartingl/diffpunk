@@ -375,6 +375,28 @@ def route(
                 reasons.append(
                     'Mixed interactive: reviewer assigned to paired provider with default model/effort'
                 )
+        elif (
+            cfg['profile'] == 'custom'
+            and 'reviewer' in settings
+            and settings['reviewer']['provider'] == interactive
+            and len({setting['provider'] for setting in cfg['roles'].values()}) >= 3
+        ):
+            # Prefer the other review gate's configured model and effort, even when
+            # that gate is not active in this run. Other roles provide a fallback
+            # for custom presets where both review roles use the same provider.
+            alternate_role = next(
+                role
+                for role in ('mr-reviewer', 'test-strategist', 'architect', 'documentation', 'implementer')
+                if cfg['roles'][role]['provider'] != interactive
+            )
+            settings['reviewer'] = (
+                dict(cfg['roles'][alternate_role]) if mode == 'classic'
+                else select_setting(cfg, alternate_role, tier)
+            )
+            reasons.append(
+                f"Custom interactive: reviewer assigned to {settings['reviewer']['provider']} "
+                f'using {alternate_role} settings for independent review'
+            )
 
     if skip_review:
         reasons.append('Explicit high-confidence documentation-only task: no separate reviewer')

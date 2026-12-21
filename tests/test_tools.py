@@ -215,6 +215,7 @@ class ToolsTests(WorkspaceFixture):
         self.assertFalse(marker.exists())
 
     def test_shipped_examples_validate_and_apply_cleanly(self) -> None:
+        default_cfg = json.loads(self.config.read_text(encoding='utf-8'))
         self.run_cmd(
             sys.executable,
             str(ROOT / 'tools/apply_preset.py'),
@@ -236,10 +237,13 @@ class ToolsTests(WorkspaceFixture):
             '--apply',
         )
         cfg2 = json.loads(self.config.read_text(encoding='utf-8'))
-        self.assertEqual(cfg2['roles']['architect']['model'], 'gpt-6.2-astra')
-        self.assertEqual(cfg2['routing']['tiers']['quality']['implementer']['model'], 'gpt-6.2-astra')
-        self.assertEqual(cfg2['routing']['tiers']['quality']['mr-reviewer']['model'], 'gemini-4-carbon-high')
-        self.assertIsNone(cfg2['routing']['tiers']['quality']['reviewer']['effort'])
+        self.assertEqual(cfg2, default_cfg)
+        self.assertEqual(cfg2['roles']['architect']['model'], 'gpt-6.3-astra')
+        self.assertEqual(cfg2['routing']['tiers']['quality']['implementer']['model'], 'gpt-6.3-astra')
+        self.assertEqual(cfg2['routing']['tiers']['quality']['mr-reviewer']['model'], 'gemini-4-neon-xhigh')
+        self.assertEqual(cfg2['routing']['tiers']['quality']['reviewer'], {
+            'model': 'claude-opus-5-6', 'effort': 'high',
+        })
 
         elixir_dst = self.repo / '.diffpunk/stacks/custom/elixir.json'
         elixir_dst.write_bytes((ROOT / 'examples/custom-stack-elixir.json').read_bytes())

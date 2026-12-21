@@ -92,6 +92,7 @@ class ProviderTests(WorkspaceFixture):
 
     def test_antigravity_refined_stderr_regex_allows_benign_denied_word(self) -> None:
         self.call('on')
+        self.call('role', 'reviewer', '--provider', 'antigravity')
         self.start(mode='benign-stderr')
         _, state = self.last()
         self.assertEqual(state['status'], 'DONE')
@@ -120,6 +121,11 @@ class ProviderTests(WorkspaceFixture):
         self.assertIn('custom-ai', [item['name'] for item in listed])
 
         self.call('profile', 'pair', 'custom-ai', 'antigravity')
+        cfg = json.loads(self.config.read_text(encoding='utf-8'))
+        self.assertEqual(cfg['routing']['tiers']['economy']['implementer']['effort'], 'low')
+        self.assertIsNone(cfg['routing']['tiers']['balanced']['implementer']['effort'])
+        self.assertEqual(cfg['routing']['tiers']['quality']['implementer']['effort'], 'high')
+        self.assertEqual(cfg['routing']['tiers']['balanced']['reviewer']['effort'], 'medium')
         self.call('role', 'implementer', '--effort', 'high')
         self.call('on')
         self.start()
@@ -235,7 +241,8 @@ class ProviderTests(WorkspaceFixture):
         rows = json.loads(self.call('history', '--details').stdout)
         self.assertGreaterEqual(len(rows), 2)
         for row in rows:
-            self.assertEqual(row['cli_version'], f"{'codex' if row['provider'] == 'codex' else 'agy'} fake 1.0")
+            executable = {'codex': 'codex', 'antigravity': 'agy', 'claude': 'claude'}[row['provider']]
+            self.assertEqual(row['cli_version'], f'{executable} fake 1.0')
             self.assertNotIn('\n', row['cli_version'])
         cleaned = json.loads(
             self.call('cleanup', '--apply', '--older-than', '0s', '--keep-last', '0').stdout
@@ -495,6 +502,7 @@ class ProviderTests(WorkspaceFixture):
             adapter.parse_response(log_dir)
 
     def test_antigravity_isolation_flags_and_none_effort(self) -> None:
+        self.call('role', 'reviewer', '--provider', 'antigravity')
         res = self.call('role', 'reviewer', '--tier', 'economy', '--effort', 'none')
         self.assertEqual(res.stderr.strip(), '')
 

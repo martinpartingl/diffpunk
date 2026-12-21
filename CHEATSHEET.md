@@ -10,7 +10,6 @@ python3 .diffpunk/diffpunk.py doctor
 python3 .diffpunk/diffpunk.py providers
 python3 .diffpunk/diffpunk.py stacks --check
 python3 .diffpunk/diffpunk.py inspect
-python3 .diffpunk/diffpunk.py profile mixed      # or: profile pair <impl> <rev> | profile single <p>
 python3 .diffpunk/diffpunk.py mode adaptive      # adaptive | economy | balanced | quality | classic
 python3 .diffpunk/diffpunk.py budget 12          # per-run AI call cap (1..50, default 12)
 python3 .diffpunk/diffpunk.py on
@@ -29,7 +28,8 @@ python3 .diffpunk/diffpunk.py role implementer --tier quality --effort high
 python3 .diffpunk/diffpunk.py role reviewer --model default --effort default
 ```
 
-- Profiles: `mixed` (`profile mixed` / `profile pair`), `<provider>-only` (`profile single`), `custom` (auto-set by `role --provider`). See [docs/configuration.md](docs/configuration.md).
+- The default uses Codex, Claude, and Antigravity (`custom`). In interactive mode, Claude reviews Codex and Antigravity changes, and Antigravity reviews Claude changes. `profile mixed` selects the Codex/Antigravity pair, `profile pair` selects a pair explicitly, and `profile single` selects a single provider. See [docs/configuration.md](docs/configuration.md).
+- Profile selection resets all role pins to CLI default models and basic `low` / `medium` / `high` tier efforts where supported. Use `preset save` to retain customized pins for later reuse.
 - `--model default` / `--effort default` clears pins to `null`. Known `supported_efforts`: `codex` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`), `antigravity` (`none`, `low`, `medium`, `high`, `xhigh`, `max`), `claude` (`low`, `medium`, `high`, `xhigh`, `max`); unrecognized safe tokens warn on `stderr` and still pass through.
 
 ## Named Presets (`.diffpunk/presets/`)

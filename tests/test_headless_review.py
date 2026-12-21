@@ -7,6 +7,10 @@ from helpers import CONSENT_ALL, WorkspaceFixture
 
 
 class HeadlessReviewTests(WorkspaceFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        self.call('role', 'reviewer', '--provider', 'antigravity')
+
     def test_blocks_structured_denial_even_when_exit_and_reported_verdict_pass(self) -> None:
         self.call('on')
         self.start(mode='structured-denial', ok=False)

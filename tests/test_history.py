@@ -74,6 +74,7 @@ class HistoryIntegrationTests(WorkspaceFixture):
     def test_history_evidence_and_idempotent_index(self) -> None:
         self.call('on')
         self.call('role', 'implementer', '--model', 'model-a', '--effort', 'medium')
+        self.call('role', 'reviewer', '--provider', 'antigravity')
         self.start(mode='repair')
         rows = json.loads(self.call('history', '--details').stdout)
         self.assertEqual(rows, json.loads(self.call('history', '--details').stdout))

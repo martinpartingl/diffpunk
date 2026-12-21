@@ -132,6 +132,23 @@ def save_config(cfg_path: Path, cfg: dict[str, Any]) -> None:
     )
 
 
+def _apply_profile_assignments(
+    cfg: dict[str, Any],
+    assignments: dict[str, str],
+    registry: providers.ProviderRegistry,
+) -> None:
+    """Set all roles to CLI defaults with portable tier effort settings."""
+    for role, provider in assignments.items():
+        cfg['roles'][role] = {'provider': provider, 'model': None, 'effort': None}
+    cfg['routing']['tiers'] = {
+        tier: {
+            role: {'effort': effort if effort in registry.supported_efforts(provider) else None}
+            for role, provider in assignments.items()
+        }
+        for tier, effort in (('economy', 'low'), ('balanced', 'medium'), ('quality', 'high'))
+    }
+
+
 def apply_single_profile(
     cfg: dict[str, Any],
     provider_name: str,
@@ -139,11 +156,7 @@ def apply_single_profile(
 ) -> str:
     if not registry.has(provider_name):
         raise local_state.Block(f'Unknown provider: {provider_name}')
-    for role_name, role_cfg in cfg['roles'].items():
-        if role_cfg['provider'] != provider_name:
-            role_cfg.update(provider=provider_name, model=None, effort=None)
-            for tier_map in cfg['routing']['tiers'].values():
-                tier_map.pop(role_name, None)
+    _apply_profile_assignments(cfg, dict.fromkeys(local_state.ROLES, provider_name), registry)
     profile_name = f'{provider_name}-only'
     cfg['profile'] = profile_name
     cfg['routing'].pop('pair', None)
@@ -171,12 +184,7 @@ def apply_pair_profile(
         'documentation': reviewer_provider,
         'mr-reviewer': reviewer_provider,
     }
-    for role_name, role_cfg in cfg['roles'].items():
-        target = assignments[role_name]
-        if role_cfg['provider'] != target:
-            role_cfg.update(provider=target, model=None, effort=None)
-            for tier_map in cfg['routing']['tiers'].values():
-                tier_map.pop(role_name, None)
+    _apply_profile_assignments(cfg, assignments, registry)
     cfg['profile'] = profile_name
     cfg['routing']['pair'] = {
         'implementer': implementer_provider,

@@ -7,7 +7,7 @@ Ready-to-customize templates for configuring DiffPunk in your repositories:
   python3 tools/apply_preset.py /path/to/project --preset examples/preset-mixed.json
   python3 tools/apply_preset.py /path/to/project --preset examples/preset-mixed.json --apply
   ```
-- **[preset-mixed-tiered-models.json](preset-mixed-tiered-models.json)** — Concrete mixed `codex` + `antigravity` preset showing explicit `base` + per-tier models (`gpt-6.2-sol`/`gpt-6.2-astra` with `low`/`medium`/`high` effort on `codex`, and effort-encoded `gemini-4-*` model variants with `"effort": null` on `antigravity`). You can also generate a preset from any configured project with:
+- **[preset-mixed-tiered-models.json](preset-mixed-tiered-models.json)** — The default three-provider preset, with explicit GPT-6.2 Sol / GPT-6.3 Astra, Claude Sonnet 5.6 / Opus 5.6, and Gemini Helium / Neon model and effort settings. Apply it to an existing project to adopt the new defaults. You can also generate a preset from any configured project with:
   ```bash
   python3 tools/export_preset.py /path/to/project --output my-preset.json
   ```
