@@ -14,7 +14,7 @@ import time
 import uuid
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, BinaryIO, TypedDict
+from typing import Any, BinaryIO, TypedDict, Union
 
 import git_ops
 import history
@@ -117,6 +117,64 @@ BASE_ROLE_INSTRUCTIONS = {
         'Do not infer external CI, deployment or merge status from local checks.'
     ) + REVIEW_FORMAT,
 }
+
+
+class ScopedTest(TypedDict):
+    argv: list[str]
+    cwd: str
+
+
+TestSpec = Union[list[str], ScopedTest]
+
+
+def parse_test_spec(raw: Any) -> TestSpec:
+    """Validate a --test JSON value: nonempty argv list or {"argv": [...], "cwd": "..."}."""
+    argv, cwd = raw, '.'
+    if isinstance(raw, dict):
+        if 'argv' not in raw or set(raw) - {'argv', 'cwd'}:
+            raise local_state.Block('Test object requires "argv" and allows only optional "cwd"')
+        argv = raw['argv']
+        cwd = raw.get('cwd', '.')
+    if (
+        not isinstance(argv, list)
+        or not argv
+        or any(not isinstance(part, str) or not part or '\x00' in part for part in argv)
+    ):
+        raise local_state.Block('Test must be nonempty JSON argv array')
+    if not isinstance(cwd, str):
+        raise local_state.Block('Test cwd must be a relative directory path')
+    if cwd == '.':
+        return list(argv)
+    return ScopedTest(argv=list(argv), cwd=git_ops.safe_path(cwd))
+
+
+def validate_test_cwds(tests: Iterable[TestSpec], manifest: dict[str, list[Any]]) -> None:
+    """Only files in the manifest establish directories in a reproducible snapshot."""
+    for spec in tests:
+        if isinstance(spec, dict):
+            cwd = spec['cwd']
+            if not any(path.startswith(cwd + '/') for path in manifest):
+                raise local_state.Block(f'Test working directory not in snapshot: {cwd}')
+
+
+def unpack_test_spec(spec: TestSpec) -> tuple[list[str], str | None]:
+    if isinstance(spec, dict):
+        return spec['argv'], spec['cwd']
+    return spec, None
+
+
+def resolve_test_cwd(work: Path, rel_cwd: str | None) -> Path:
+    if rel_cwd is None:
+        return work
+    safe_cwd = git_ops.safe_path(rel_cwd)
+    current = work
+    for part in safe_cwd.split('/'):
+        current = current / part
+        try:
+            local_state.checked_directory(current)
+        except (ValueError, OSError) as exc:
+            raise local_state.Block(f'Test working directory not in snapshot: {safe_cwd}') from exc
+    return current
 
 
 def validate_test_env_name(name: str) -> str:
@@ -828,7 +886,7 @@ def initialize_run(
     task: str,
     scopes: list[str],
     writes: list[str],
-    tests: list[list[str]],
+    tests: list[TestSpec],
     test_env: Iterable[str] = (),
     head: str,
     baseline: dict[str, list[Any]],
@@ -927,14 +985,17 @@ def _review_context(run: Path, state_obj: dict[str, Any]) -> str:
     # Only expose labels from a fixed vocabulary and filenames already shared in the snapshot.
     # Test argv, environment values and raw logs can contain private data.
     checks: dict[str, int] = {}
-    for argv in state_obj['tests']:
+    for test_spec in state_obj['tests']:
+        argv, rel_cwd = unpack_test_spec(parse_test_spec(test_spec))
         command = Path(argv[0]).name
         args = argv[1:]
         if re.fullmatch(r'python(?:3(?:\.\d+)?t?)?', command) and len(args) >= 2 and args[0] == '-m':
             command, args = args[1], args[2:]
         label = command if command in ('unittest', 'pytest', 'cargo', 'swift', 'npm') else 'other'
-        if label in ('pytest', 'unittest') and len(args) == 1 and args[0] in state_obj['baseline']:
-            label += ' ' + args[0]
+        if label in ('pytest', 'unittest') and len(args) == 1:
+            rel_target = f'{rel_cwd}/{args[0]}' if rel_cwd else args[0]
+            if rel_target in state_obj['baseline']:
+                label += ' ' + rel_target
         checks[label] = checks.get(label, 0) + 1
     return context + '\nPassed local commands on this candidate (counts by label): ' + excerpt(
         json.dumps(checks, ensure_ascii=True)
@@ -1082,20 +1143,30 @@ def pipeline(
             elif phase == 'TEST':
                 candidate = run / state_obj['candidate_dir']
                 git_ops.verify_candidate(state_obj, candidate)
+                tests = [parse_test_spec(spec) for spec in state_obj['tests']]
+                validate_test_cwds(tests, state_obj['candidate_hash'])
                 test_env = build_test_environment(state_obj.get('test_env', ()))
-                for argv in state_obj['tests']:
+                for test_spec in tests:
+                    argv, rel_cwd = unpack_test_spec(test_spec)
                     log = run / 'logs' / f'{time.time_ns()}-test'
                     log.mkdir(parents=True, mode=0o700)
+                    req_payload: dict[str, Any] = {
+                        'argv': argv,
+                        'snapshot': state_obj['candidate_hash'],
+                    }
+                    if rel_cwd is not None:
+                        req_payload['cwd'] = rel_cwd
                     local_state.write_json(
                         log / 'request.json',
-                        {'argv': argv, 'snapshot': state_obj['candidate_hash']},
+                        req_payload,
                         replace=True,
                     )
                     with git_ops.stagecopy(root, candidate, 'test') as work:
+                        test_cwd = resolve_test_cwd(work, rel_cwd)
                         try:
                             run_process(
                                 argv,
-                                work,
+                                test_cwd,
                                 None,
                                 log,
                                 state_obj['config']['timeout_seconds'],

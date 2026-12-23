@@ -205,7 +205,14 @@ def build_parser() -> argparse.ArgumentParser:
         q.add_argument('--task', required=True)
         q.add_argument('--scope', action='append', required=True)
         q.add_argument('--write', action='append', required=True)
-        q.add_argument('--test', action='append', required=action == 'start', default=[])
+        q.add_argument(
+            '--test',
+            action='append',
+            required=action == 'start',
+            default=[],
+            metavar='JSON_SPEC',
+            help='JSON argv array or {"cwd":"subdir","argv":[...]} within the scoped snapshot',
+        )
         q.add_argument(
             '--test-env',
             action='append',
@@ -472,15 +479,8 @@ def _handle_start_or_plan(
         check_consent(args, automatic=automatic)
     scopes = [git_ops.safe_path(item) for item in args.scope]
     writes = [git_ops.safe_path(item) for item in args.write]
-    tests = [local_state.decode_json_text(item) for item in args.test]
+    tests = [workflow.parse_test_spec(local_state.decode_json_text(item)) for item in args.test]
     test_env = [workflow.validate_test_env_name(name) for name in args.test_env]
-    for test_argv in tests:
-        if (
-            not isinstance(test_argv, list)
-            or not test_argv
-            or any(not isinstance(part, str) or not part or '\x00' in part for part in test_argv)
-        ):
-            raise Block('Test must be nonempty JSON argv array')
     if not args.task.strip() or len(args.task) > 12_000:
         raise Block('Task must be 1..12000 chars')
     if args.interactive:
@@ -490,6 +490,7 @@ def _handle_start_or_plan(
             raise Block('Interactive provider contradicts single-provider profile')
 
     head, baseline = git_ops.source_baseline(ROOT, scopes, writes)
+    workflow.validate_test_cwds(tests, baseline)
     refs = [git_ops.safe_path(item) for item in args.design_ref]
     if any(ref not in baseline for ref in refs):
         raise Block('Design references must be committed files in approved scope')

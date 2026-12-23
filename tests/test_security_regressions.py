@@ -290,3 +290,134 @@ class SecurityRegressionTests(WorkspaceFixture):
         # Clean retry succeeds without any partial-file collision.
         install.run_install(fresh_repo, do_install=True, do_upgrade=False)
         self.assertTrue((fresh_repo / '.diffpunk/diffpunk.py').is_file())
+
+    def test_parse_test_spec_normalization_and_invalid_inputs(self) -> None:
+        self.assertEqual(workflow.parse_test_spec(['true']), ['true'])
+        self.assertEqual(workflow.parse_test_spec({'argv': ['true']}), ['true'])
+        self.assertEqual(workflow.parse_test_spec({'cwd': '.', 'argv': ['true']}), ['true'])
+        for bad in (
+            {'cwd': '../outside', 'argv': ['true']},
+            {'cwd': '/etc', 'argv': ['true']},
+            {'cwd': '.git', 'argv': ['true']},
+            {'cwd': 'sub/', 'argv': ['true']},
+            {'cwd': '', 'argv': ['true']},
+            {'cwd': 'sub', 'argv': ['true'], 'extra': 1},
+            {'cwd': 123, 'argv': ['true']},
+            {'cwd': None, 'argv': ['true']},
+            {'cwd': 'sub', 'argv': []},
+            {'cwd': 'sub'},
+            {'argv': ['true', 'bad\x00arg']},
+        ):
+            with self.subTest(spec=bad), self.assertRaises(local_state.Block):
+                workflow.parse_test_spec(bad)
+
+    def test_scoped_test_cwd_rejects_symlink_in_parent_path(self) -> None:
+        (self.base / 'other' / 'nested').mkdir(parents=True)
+        (self.repo / 'link').symlink_to(self.base / 'other', target_is_directory=True)
+        with self.assertRaisesRegex(local_state.Block, 'Test working directory not in snapshot'):
+            workflow.resolve_test_cwd(self.repo, 'link/nested')
+
+    def test_plan_and_start_reject_invalid_test_cwd_before_run_creation(self) -> None:
+        self.write('mobile/ios/test_feature.py', '# outside scope\n')
+        self.write('mobile/ios-extra/marker', 'in scope')
+        self.commit_files('mobile/ios/test_feature.py', 'mobile/ios-extra/marker')
+        self.call('on')
+        for action in ('plan', 'start'):
+            for cwd in (None, 'missing/sub', 'parity.py', 'mobile/ios'):
+                with self.subTest(action=action, cwd=cwd):
+                    result = self.call(
+                        action,
+                        '--task', 'Implement parity',
+                        '--scope', 'parity.py',
+                        '--scope', 'mobile/ios-extra',
+                        '--write', 'parity.py',
+                        '--test', json.dumps({'cwd': cwd, 'argv': ['true']}),
+                        *(CONSENT_ALL if action == 'start' else ()),
+                        ok=False,
+                    )
+                    expected = (
+                        'Test cwd must be a relative directory path'
+                        if cwd is None else f'Test working directory not in snapshot: {cwd}'
+                    )
+                    self.assertIn(expected, result.stderr)
+                    self.assertNotIn('Run ID:', result.stdout)
+                    self.assertFalse(list(self.state.glob('*/state.json')))
+
+    def test_empty_candidate_test_directory_blocks_all_tests_and_resume(self) -> None:
+        target = 'mobile/ios/test_feature.py'
+        self.write(target, 'import unittest\n')
+        self.commit_files(target)
+        self.call('on')
+        self.call(
+            'start',
+            '--task', 'Remove obsolete test',
+            '--scope', target,
+            '--write', target,
+            '--interactive', 'codex',
+            '--test', '["true"]',
+            '--test', json.dumps({
+                'cwd': 'mobile/ios',
+                'argv': [sys.executable, '-m', 'unittest', 'discover'],
+            }),
+            *CONSENT_ALL,
+        )
+        run, state = self.last()
+        test_file = run / state['handoff']['dir'] / target
+        test_file.unlink()
+        self.assertTrue(test_file.parent.is_dir())
+        for action in ('submit', 'resume'):
+            with self.subTest(action=action):
+                result = self.call(action, run.name, *CONSENT_ALL, ok=False)
+                self.assertIn('Test working directory not in snapshot: mobile/ios', result.stderr)
+                _, state = self.last()
+                self.assertEqual((state['status'], state['phase']), ('BLOCKED', 'TEST'))
+                self.assertNotIn('test_evidence', state)
+                self.assertFalse(list((run / 'logs').glob('*-test')))
+                self.assertFalse((run / 'change.patch').exists())
+
+    def test_scoped_test_cwd_runs_natively_alongside_root_tests(self) -> None:
+        directory = ' spaced dir '
+        marker = f'{directory}/marker.txt'
+        self.write(marker, 'inside-spaced')
+        self.commit_files(marker)
+        self.call('on')
+        check_code = (
+            "import pathlib; "
+            "assert pathlib.Path('marker.txt').read_text(encoding='utf-8') == 'inside-spaced'; "
+            "assert pathlib.Path.cwd().name == ' spaced dir '"
+        )
+        spec = {'cwd': directory, 'argv': [sys.executable, '-c', check_code]}
+        self.start(extra=('--scope', marker, '--test', json.dumps(spec)))
+        run, state = self.last()
+        self.assertEqual(state['status'], 'DONE')
+        self.assertEqual(state['tests'][1], spec)
+        requests = [
+            json.loads(p.read_text(encoding='utf-8'))
+            for p in sorted((run / 'logs').glob('*-test/request.json'))
+        ]
+        self.assertEqual(len(requests), 2)
+        self.assertNotIn('cwd', requests[0])
+        self.assertEqual(requests[1]['cwd'], directory)
+        prompt = next((run / 'logs').glob('*-reviewer/prompt.txt')).read_text(encoding='utf-8')
+        self.assertNotIn('inside-spaced', prompt)
+
+    def test_scoped_test_rejects_empty_executable_without_shell_fallback(self) -> None:
+        self.write('component/marker', 'inside')
+        self.write('gradlew', '').chmod(0o755)
+        self.commit_files('component/marker', 'gradlew')
+        self.call('on')
+        self.call(
+            'start',
+            '--task', 'Implement parity',
+            '--scope', 'parity.py',
+            '--scope', 'component',
+            '--scope', 'gradlew',
+            '--write', 'parity.py',
+            '--test', json.dumps({'cwd': 'component', 'argv': ['../gradlew', 'test']}),
+            *CONSENT_ALL,
+            ok=False,
+        )
+        _, state = self.last()
+        self.assertEqual((state['status'], state['phase']), ('BLOCKED', 'TEST'))
+        self.assertIn('../gradlew', state['error'])
+        self.assertNotIn('test_evidence', state)

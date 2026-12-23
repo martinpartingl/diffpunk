@@ -61,6 +61,18 @@ python3 .diffpunk/diffpunk.py start \
 
 *(Optional `plan`/`start` flags: `--preset NAME` / `--preset-file PATH`, `--mode adaptive|economy|balanced|quality|classic`, `--test-env VAR`, `--design-ref PATH`, `--test-strategy`, `--mr-review`, `--documentation`.)*
 
+For a monorepo, pass the same `--test` options to `plan` and `start`. Here `plan` validates the paths without running the commands. During `start`, the first check runs at the snapshot root and the second inside `services/api`.
+
+```bash
+python3 .diffpunk/diffpunk.py plan \
+  --task 'Fix API validation' \
+  --scope services/api --write services/api/validation.py \
+  --test '["python3","-m","compileall","-q","services/api"]' \
+  --test '{"cwd":"services/api","argv":["python3","-m","unittest","discover"]}'
+```
+
+Each command gets a fresh copy. A subdirectory must contain a scoped file both in Git `HEAD` and in the candidate. Omit `cwd` or use `"."` for the root. See [Local test commands](docs/workflow.md#local-test-commands).
+
 For an existing interactive session, add `--interactive <provider>`, edit only the printed private workspace, then run:
 
 ```bash

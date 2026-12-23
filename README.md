@@ -64,6 +64,8 @@ python3 .diffpunk/diffpunk.py apply TASK_ID --confirm
 python3 -m unittest -v
 ```
 
+For a monorepo, use `--test '{"cwd":"services/api","argv":["python3","-m","unittest"]}'` to run a command inside a scoped subdirectory. See [Local test commands](docs/workflow.md#local-test-commands) for scope requirements and examples.
+
 ## Documentation
 
 - **[Cheatsheet](CHEATSHEET.md)** — Quick copy-paste CLI command reference.

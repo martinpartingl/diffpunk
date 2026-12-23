@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `plan` and `start` now accept a working directory for each local test, for example `--test '{"cwd":"services/api","argv":["python3","-m","unittest"]}'`. DiffPunk checks the directory against the committed scope before any AI calls and against the candidate files before running tests. Existing argv arrays still run at the snapshot root.
 - Added built-in **Anthropic Claude Code CLI** (`claude`) provider adapter (`payload/.diffpunk/providers/claude.py`) supporting headless `--print --output-format json --no-session-persistence --setting-sources user --strict-mcp-config` via `stdin` (`--permission-mode dontAsk --tools Read,Glob,Grep` for read-only stages; `--permission-mode acceptEdits --tools Read,Glob,Grep,Edit,Write,NotebookEdit` for writable stages), `low`–`max` efforts, dominant `modelUsage` reported-model extraction, `claude-only` / `profile pair` / 3-provider presets, legacy `.diffpunk/providers/custom/claude.py` upgrade shadowing with warning/notice, and fail-closed `is_error`, `subtype`, and `permission_denials` checks.
 
 ### Changed

@@ -14,6 +14,7 @@ DiffPunk is designed to fail closed on configuration errors, path violations, ha
 
 ## Explicit Limitations
 
+- **Test coverage** — DiffPunk checks [test working directories](workflow.md#local-test-commands) against the scoped files and uses each command's exit status. A test runner can still return success when it discovers zero tests. Configure the runner to fail on empty discovery where supported.
 - **Not an OS security sandbox:** `--test` commands still execute generated code under your OS user privileges, and provider-side MCP servers, tools, or plugins are outside controller management. Run untrusted or highly sensitive repositories inside a dedicated VM or container.
 - **Not a secret scanner:** `safe_path()` blocks obvious sensitive filenames and directories, but cannot guarantee credentials are absent from source files or model output.
 - **Antigravity CLI argument boundary:** Antigravity headless `--print` passes prompts on `argv` (potentially visible to local process listings and bounded by OS `ARG_MAX`). The adapter enforces a conservative byte guard (`100 KiB` on Linux, `256 KiB` on macOS) and fails closed before `E2BIG`, while `--disable-slash-commands --no-server` prevents repo skill expansion and keeps execution inside the controller process group.

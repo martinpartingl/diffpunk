@@ -196,16 +196,27 @@ class AutomationTests(WorkspaceFixture):
                 self.assertIn('NotImplementedError', (self.repo / 'parity.py').read_text())
 
     def test_reviewer_receives_strategy_and_scoped_validation_evidence(self) -> None:
+        self.write(
+            'services/api/test_api.py',
+            'import unittest\nclass Test(unittest.TestCase):\n    def test_api(self): pass\n',
+        )
+        self.commit_files('services/api/test_api.py')
         self.call('on')
         self.workflow(
             *CONSENT_ALL, '--test-strategy',
+            '--scope', 'services/api',
             '--test', json.dumps([sys.executable, '-m', 'unittest', 'test_parity.py']),
+            '--test', json.dumps({
+                'cwd': 'services/api',
+                'argv': [sys.executable, '-m', 'unittest', 'test_api.py'],
+            }),
             '--test', json.dumps([sys.executable, '-c', 'print("LOCAL_ONLY_VALUE")']),
         )
         run, _ = self.last()
         prompt = next((run / 'logs').glob('*-reviewer/prompt.txt')).read_text()
         self.assertIn('Negative odd input: expect False', prompt)
         self.assertIn('"unittest test_parity.py": 1', prompt)
+        self.assertIn('"unittest services/api/test_api.py": 1', prompt)
         self.assertNotIn('LOCAL_ONLY_VALUE', prompt)
 
     def test_turning_auto_off_restores_manual_flow_and_stale_scope_prevents_later_apply(self) -> None:

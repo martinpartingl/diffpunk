@@ -13,10 +13,13 @@ import statistics
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import local_state
 import router
+
+if TYPE_CHECKING:
+    from workflow import TestSpec
 
 RUN_ID = re.compile(r'[0-9a-f]{12}')
 PROJECT_ID = re.compile(r'[0-9a-f]{32}')
@@ -54,10 +57,10 @@ IMPORTS = 'history-imports.json'
 
 def cohort(
     route_plan: dict[str, Any],
-    tests: list[list[str]],
+    tests: list[TestSpec],
     cfg: dict[str, Any],
 ) -> str:
-    """Hash declared task class, required gates, test argv, and review configuration."""
+    """Hash declared task class, required gates, test commands and directories, and review settings."""
     payload = {
         'stacks': sorted(route_plan['stacks']),
         'risk': route_plan['classification']['risk'],
