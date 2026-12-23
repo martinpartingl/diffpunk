@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sys
 
-from helpers import ROOT, WorkspaceFixture
+from helpers import CONSENT_ALL, ROOT, WorkspaceFixture
 
 sys.path.insert(0, str(ROOT / 'payload/.diffpunk'))
 import local_state  # noqa: E402
@@ -110,13 +110,18 @@ class ProviderTests(WorkspaceFixture):
                 answer_path=self.base / 'answer.txt',
             )
 
-    def test_custom_provider_adapter_works_end_to_end_with_pair_profile(self) -> None:
+    def _install_custom_provider(self, hook: str = '') -> None:
         custom_mod = self.repo / '.diffpunk/providers/custom/custom_ai.py'
-        custom_mod.write_text(CUSTOM_PROVIDER_SOURCE, encoding='utf-8')
+        source = CUSTOM_PROVIDER_SOURCE.replace(
+            '    def review_prompt_addendum', hook + '    def review_prompt_addendum'
+        )
+        custom_mod.write_text(source, encoding='utf-8')
         custom_bin = self.bin / 'custom-ai'
         custom_bin.write_text(CUSTOM_BIN_SOURCE, encoding='utf-8')
         custom_bin.chmod(0o755)
 
+    def test_custom_provider_adapter_works_end_to_end_with_pair_profile(self) -> None:
+        self._install_custom_provider()
         listed = json.loads(self.call('providers').stdout)
         self.assertIn('custom-ai', [item['name'] for item in listed])
 
@@ -140,6 +145,53 @@ class ProviderTests(WorkspaceFixture):
         # Portable history export/import accepts custom provider names.
         exported = json.loads(self.call('history', 'export').stdout)
         self.assertTrue(any(r['observation']['provider'] == 'custom-ai' for r in exported['records']))
+
+    def test_legacy_role_prompt_addendum_with_incompatible_signature_is_ignored(self) -> None:
+        self._install_custom_provider(
+            '    def role_prompt_addendum(self, role):\n'
+            '        raise AssertionError("unrelated legacy method")\n'
+        )
+        self.call('profile', 'pair', 'custom-ai', 'antigravity')
+        self.call('on')
+        self.start()
+        _, state = self.last()
+        self.assertEqual(state['status'], 'DONE')
+        self.assertEqual(state['ai_calls'], 2)
+
+    def test_role_prompt_addendum_failure_blocks_without_spending_budget(self) -> None:
+        signature = '    def role_prompt_addendum(self, *, role, writable):\n'
+        self._install_custom_provider(signature + '        raise TypeError("hook bug")\n')
+        self.call('profile', 'pair', 'custom-ai', 'antigravity')
+        self.call('on')
+        result = self.start(ok=False)
+        run, _ = self.last()
+        for attempt in ('start', 'resume'):
+            with self.subTest(attempt=attempt):
+                if attempt == 'resume':
+                    result = self.call('resume', run.name, *CONSENT_ALL, ok=False)
+                self.assertIn(
+                    'custom-ai.role_prompt_addendum failed for implementer (TypeError)',
+                    result.stderr,
+                )
+                self.assertNotIn('Traceback', result.stderr)
+                _, state = self.last()
+                self.assertEqual((state['status'], state['phase']), ('BLOCKED', 'IMPLEMENT'))
+                self.assertEqual(state['ai_calls'], 0)
+                self.assertFalse(list((run / 'logs').iterdir()))
+
+        self._install_custom_provider(signature + '        return 42\n')
+        result = self.call('resume', run.name, *CONSENT_ALL, ok=False)
+        self.assertIn('role_prompt_addendum must return a string', result.stderr)
+        self.assertEqual(self.last()[1]['ai_calls'], 0)
+
+        self._install_custom_provider(
+            signature + '        return f"Role {role}, writable={writable}"\n'
+        )
+        self.call('resume', run.name, *CONSENT_ALL)
+        _, state = self.last()
+        self.assertEqual((state['status'], state['ai_calls']), ('DONE', 2))
+        prompt = next((run / 'logs').glob('*-implementer/prompt.txt')).read_text(encoding='utf-8')
+        self.assertIn('Role implementer, writable=True', prompt)
 
     def test_informational_commands_never_execute_custom_provider_modules(self) -> None:
         marker = self.base / 'custom-provider-executed'
@@ -522,3 +574,35 @@ class ProviderTests(WorkspaceFixture):
         self.assertIn('--sandbox', inv.argv)
         self.assertIn('--disable-slash-commands', inv.argv)
         self.assertIn('--no-server', inv.argv)
+
+    def test_antigravity_headless_guidance_distinguishes_read_and_write_scope(self) -> None:
+        self.call('profile', 'antigravity-only')
+        self.call('mode', 'quality')
+        self.call('on')
+        self.start(
+            extra=(
+                '--scope', 'unrelated.txt',
+                '--design-ref', 'unrelated.txt',
+                '--documentation', '--mr-review',
+            ),
+            mode='review-no-shell',
+        )
+        run, state = self.last()
+        self.assertEqual(state['status'], 'DONE')
+
+        for role in local_state.ROLES:
+            with self.subTest(role=role):
+                path = next((run / 'logs').glob(f'*-{role}/prompt.txt'))
+                prompt = path.read_text(encoding='utf-8')
+                self.assertEqual(prompt.count('Do not call Bash'), 1)
+                if role == 'implementer':
+                    self.assertIn('inspection tools anywhere within this snapshot', prompt)
+                    self.assertIn('editing tools only on the exact writable paths', prompt)
+                    self.assertIn('Approved local design references: ["unrelated.txt"]', prompt)
+                    self.assertIn('Writable paths: ["parity.py"]', prompt)
+                else:
+                    self.assertIn('built-in read-only file inspection', prompt)
+                if role in ('reviewer', 'documentation', 'mr-reviewer'):
+                    self.assertIn('ran all 1 approved local validation commands', prompt)
+                else:
+                    self.assertNotIn('approved local validation commands', prompt)

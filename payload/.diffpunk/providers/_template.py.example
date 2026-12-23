@@ -77,6 +77,19 @@ class ExampleCustomAdapter:
         model = obj.get('model') if isinstance(obj.get('model'), str) else None
         return ProviderResult(text=text, reported_model=model, usage=usage)
 
+    def role_prompt_addendum(self, *, role: str, writable: bool) -> str:
+        """Optional guidance for architect, test-strategist and implementer.
+
+        Accept both keywords. Return an empty string to keep the default prompt.
+        Review roles use review_prompt_addendum separately.
+        """
+        if writable:
+            return (
+                'Inspect files throughout the scoped snapshot with built-in tools. '
+                'Edit only the exact writable paths.'
+            )
+        return f'Use built-in read-only file tools for the {role} task.'
+
     def review_prompt_addendum(self, *, tests_verified_count: int | None) -> str:
         if tests_verified_count is None:
             return ''

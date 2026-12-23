@@ -149,6 +149,21 @@ class AntigravityAdapter:
             raise local_state.Block('Empty agent response')
         return ProviderResult(text=text, reported_model=reported_model, usage=usage)
 
+    def role_prompt_addendum(self, *, role: str, writable: bool) -> str:
+        del role
+        if writable:
+            tools = (
+                'Use built-in file inspection tools anywhere within this snapshot. '
+                'Use built-in editing tools only on the exact writable paths.'
+            )
+        else:
+            tools = 'Use only built-in read-only file inspection tools within this snapshot.'
+        return (
+            ' This is a headless session without terminal permissions. '
+            f'{tools} Do not call Bash, the terminal, Git, or any shell commands, '
+            'including read-only shell commands. A permission denial will abort this step.'
+        )
+
     def review_prompt_addendum(self, *, tests_verified_count: int | None) -> str:
         guidance = (
             ' This is a headless review. Start with the task and the complete baseline diff below. '

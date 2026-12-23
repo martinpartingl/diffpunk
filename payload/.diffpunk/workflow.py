@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import difflib
+import inspect
 import json
 import os
 import re
@@ -376,6 +377,29 @@ def _current_candidate_digest(state_obj: dict[str, Any]) -> str | None:
     return None
 
 
+def _role_prompt_addendum(adapter: providers.ProviderAdapter, role: str) -> str:
+    """Skip unrelated legacy methods, but surface errors from compatible hooks."""
+    writable = role == 'implementer'
+    try:
+        hook = getattr(adapter, 'role_prompt_addendum', None)
+        if not callable(hook):
+            return ''
+        try:
+            inspect.signature(hook).bind(role=role, writable=writable)
+        except (TypeError, ValueError):
+            return ''
+        text = hook(role=role, writable=writable)
+    except local_state.Block:
+        raise
+    except Exception as exc:
+        raise local_state.Block(
+            f'{adapter.name}.role_prompt_addendum failed for {role} ({type(exc).__name__})'
+        ) from exc
+    if not isinstance(text, str):
+        raise local_state.Block(f'{adapter.name}.role_prompt_addendum must return a string')
+    return text
+
+
 def _build_role_instructions(
     role: str,
     state_obj: dict[str, Any],
@@ -426,6 +450,10 @@ def _build_role_instructions(
         addendum = adapter.review_prompt_addendum(tests_verified_count=verified_count)
         if addendum:
             instructions += addendum
+    else:
+        addendum = _role_prompt_addendum(adapter, role)
+        if addendum:
+            instructions += ' ' + addendum.lstrip()
     return instructions
 
 
@@ -448,12 +476,6 @@ def invoke_agent(
         raise local_state.Block('AI call budget exhausted')
     adapter = provider_registry.get(setting['provider'])
     version = provider_registry.check_cli(setting['provider'])
-    state_obj['ai_calls'] = state_obj.get('ai_calls', 0) + 1
-    save_state(run, state_obj)
-
-    log = run / 'logs' / f'{time.time_ns()}-{role}'
-    log.mkdir(parents=True, mode=0o700)
-
     before = git_ops.manifest(snapshot)
     head = git_ops.git(root, snapshot, 'rev-parse', 'HEAD')
     instructions = _build_role_instructions(role, state_obj, adapter, stack_registry)
@@ -468,6 +490,10 @@ def invoke_agent(
         f'Writable paths: {json.dumps(state_obj["writes"])}\n'
         f'{extra}'
     )
+    state_obj['ai_calls'] = state_obj.get('ai_calls', 0) + 1
+    save_state(run, state_obj)
+    log = run / 'logs' / f'{time.time_ns()}-{role}'
+    log.mkdir(parents=True, mode=0o700)
     with local_state.private_text(log / 'prompt.txt', replace=True) as stream:
         stream.write(prompt)
     local_state.write_json(
