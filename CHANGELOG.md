@@ -9,12 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Custom stack packs can target `inspect` checks at one directory with `component`, hide built-in checks for a manifest with `replace_builtin_checks`, or hide them without a replacement with the top-level `suppress_builtin_checks`. Omit `component` to match all directories. Explicit `null` is invalid. Existing packs remain valid. DiffPunk 1.1.0 and earlier reject packs that use the new fields.
 - Custom providers can supply an optional `role_prompt_addendum(*, role, writable)` for the architect, test strategist and implementer. DiffPunk skips incompatible legacy methods. Errors in compatible hooks block the run without spending an AI call.
 - `plan` and `start` now accept a working directory for each local test, for example `--test '{"cwd":"services/api","argv":["python3","-m","unittest"]}'`. DiffPunk checks the directory against the committed scope before any AI calls and against the candidate files before running tests. Existing argv arrays still run at the snapshot root.
 - Added built-in **Anthropic Claude Code CLI** (`claude`) provider adapter (`payload/.diffpunk/providers/claude.py`) supporting headless `--print --output-format json --no-session-persistence --setting-sources user --strict-mcp-config` via `stdin` (`--permission-mode dontAsk --tools Read,Glob,Grep` for read-only stages; `--permission-mode acceptEdits --tools Read,Glob,Grep,Edit,Write,NotebookEdit` for writable stages), `low`–`max` efforts, dominant `modelUsage` reported-model extraction, `claude-only` / `profile pair` / 3-provider presets, legacy `.diffpunk/providers/custom/claude.py` upgrade shadowing with warning/notice, and fail-closed `is_error`, `subtype`, and `permission_denials` checks.
 
 ### Changed
 
+- Generated `suggested_custom_stacks` templates scope each check to its original component so installing a template preserves per-directory suggestions and suppressions.
+- Custom checks, overrides and suppressions match manifest names case-insensitively. Built-in stack checks still require the exact filename declared by the pack, such as `Cargo.toml`.
+- Review prompts now include a `FAIL` example and require each finding to be a plain nonempty string. The accepted verdict format is unchanged.
 - Headless Antigravity prompts now direct all roles to use built-in file tools and avoid shell commands. The implementer can inspect the whole scoped snapshot, including tests and design references, and edit only the exact `--write` paths.
 - New installations use a three-provider model preset with GPT-6.2 Sol and GPT-6.3 Astra for architecture and implementation, Claude Sonnet 5.6 and Opus 5.6 for review, and Gemini Helium and Neon for test strategy, documentation, and merge-request review. In custom profiles with three or more configured providers, interactive runs select a different reviewer provider when necessary, preferring the configured `mr-reviewer` settings at the selected tier.
 - Explicit single-provider and paired profile selection resets model/effort pins across every role and restores portable tier efforts (`low`, `medium`, `high`) where supported by the adapter.

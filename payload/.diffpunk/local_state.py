@@ -218,6 +218,27 @@ def lock_state(state: Path, *, read_only: bool = False) -> Iterator[bool]:
         yield True
 
 
+@contextlib.contextmanager
+def lock_run(run: Path) -> Iterator[str]:
+    """Publish a locked attempt marker while the project lock is held."""
+    with contextlib.ExitStack() as stack:
+        run_fd = os.open(run, DIR_FLAGS)
+        stack.callback(os.close, run_fd)
+        path = run / 'controller.lock'
+        with contextlib.suppress(FileNotFoundError):
+            entry = os.stat(path.name, dir_fd=run_fd, follow_symlinks=False)
+            if not regular(entry):
+                raise ValueError('Unsafe run controller lock')
+        attempt_id = uuid.uuid4().hex
+        # Publish only after locking the new inode, so a reader sees the ID of the lock it probes.
+        with private_text(path, replace=True, dir_fd=run_fd, limit=32) as stream:
+            stream.write(attempt_id)
+            lock_fd = os.dup(stream.fileno())
+            stack.callback(os.close, lock_fd)
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield attempt_id
+
+
 def checked_directory(path: Path, *, create: bool = False) -> Path:
     if create:
         path.mkdir(mode=0o700, exist_ok=True)

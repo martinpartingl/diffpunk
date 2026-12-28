@@ -335,20 +335,41 @@ def component_checks(
     registry: stacks.StackRegistry,
     modules: dict[PurePosixPath, set[PurePosixPath]],
 ) -> Iterator[dict[str, Any]]:
-    if directory in packages:
-        yield from package_checks(directory, files, packages)
-    if directory in swift_packages:
-        yield from swift_checks(directory, swift_packages[directory])
+    dir_posix = directory.as_posix()
     custom_checks: dict[str, list[stacks.StackCheckSpec]] = defaultdict(list)
+    builtin_pack_checks: dict[str, list[stacks.StackCheckSpec]] = defaultdict(list)
+    suppressed_manifests: set[str] = set()
     owned_manifests: set[str] = set()
     for spec in registry.all():
         owned_manifests.update(spec.manifest_files)
-        for check_spec in spec.checks:
-            custom_checks[check_spec.manifest].append(check_spec)
+        for sup in spec.suppress_builtin_checks:
+            if sup.component is None or sup.component == dir_posix:
+                suppressed_manifests.add(sup.manifest.lower())
+        applicable = [
+            item for item in spec.checks if item.component is None or item.component == dir_posix
+        ]
+        # An extending pack's check replaces the inherited one wherever it applies.
+        overridden = {(item.manifest.lower(), item.label) for item in applicable if item.from_custom}
+        for check_spec in applicable:
+            manifest = check_spec.manifest.lower()
+            if check_spec.from_custom:
+                custom_checks[manifest].append(check_spec)
+            elif (manifest, check_spec.label) not in overridden:
+                # Built-in commands depend on the tool's exact manifest spelling.
+                builtin_pack_checks[check_spec.manifest].append(check_spec)
+            if check_spec.replace_builtin_checks:
+                suppressed_manifests.add(manifest)
+
+    if directory in packages and 'package.json' not in suppressed_manifests:
+        yield from package_checks(directory, files, packages)
+    if directory in swift_packages and 'package.swift' not in suppressed_manifests:
+        yield from swift_checks(directory, swift_packages[directory])
     for path in manifests:
         name = path.name
-        if name in custom_checks:
-            for check_spec in custom_checks[name]:
+        key = name.lower()
+        suppressed = key in suppressed_manifests
+        if key in custom_checks:
+            for check_spec in custom_checks[key]:
                 yield command(
                     check_spec.label,
                     directory,
@@ -356,7 +377,19 @@ def component_checks(
                     check_spec.argv,
                     basis=check_spec.basis,
                 )
-        elif name in COMPONENT_CHECKS and name.lower() not in owned_manifests:
+        if not suppressed and name in builtin_pack_checks:
+            for check_spec in builtin_pack_checks[name]:
+                yield command(
+                    check_spec.label,
+                    directory,
+                    path,
+                    check_spec.argv,
+                    basis=check_spec.basis,
+                )
+            continue
+        if key in custom_checks or suppressed:
+            continue
+        if name in COMPONENT_CHECKS and key not in owned_manifests:
             label, argv = COMPONENT_CHECKS[name]
             yield command(label, directory, path, argv)
         elif name == 'pom.xml':
@@ -393,6 +426,13 @@ def _suggest_custom_stacks(
             if tech_info['support'] == 'report-only' and tech not in known:
                 if local_state.IDENTIFIER_RE.fullmatch(tech) and tech not in PACKAGES.values():
                     found_report_only.add(tech)
+        # Checks are already deduplicated within each component. Keep their scope
+        # even when another component has the same command or suppresses it.
+        try:
+            component = stacks.validate_component_path(comp['path'])
+        except ValueError:
+            # A Git directory may not be representable as a stack selector.
+            continue
         for check in comp['checks']:
             if check['status'] == 'found' and check['argv']:
                 source_name = PurePosixPath(check['source']).name.lower()
@@ -400,6 +440,7 @@ def _suggest_custom_stacks(
                 if tech_for_source and tech_for_source not in known:
                     grouped_checks[tech_for_source].append({
                         'manifest': PurePosixPath(check['source']).name,
+                        'component': component,
                         'label': check['label'],
                         'argv': check['argv'],
                         'basis': check['basis'],
@@ -407,13 +448,6 @@ def _suggest_custom_stacks(
 
     suggestions: list[dict[str, Any]] = []
     for tech in sorted(found_report_only):
-        dedup_checks: list[dict[str, Any]] = []
-        seen_checks: set[tuple[str, str, tuple[str, ...]]] = set()
-        for item in grouped_checks.get(tech, []):
-            key = (item['manifest'], item['label'], tuple(item['argv']))
-            if key not in seen_checks:
-                seen_checks.add(key)
-                dedup_checks.append(item)
         suggestions.append({
             'target_file': f'.diffpunk/stacks/custom/{tech}.json',
             'template': {
@@ -427,7 +461,7 @@ def _suggest_custom_stacks(
                 'review_guidance': (
                     f'Inspect {tech} idioms, error handling, security boundaries, and test coverage.'
                 ),
-                'checks': dedup_checks,
+                'checks': grouped_checks.get(tech, []),
             },
         })
     return suggestions

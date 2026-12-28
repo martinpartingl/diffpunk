@@ -100,6 +100,7 @@ In `auto` mode, omit `--allow-data-sharing` on new runs (keep `--allow-tests`).
 ## Custom Stacks, Providers & Presets
 
 - Custom / extended stacks: `.diffpunk/stacks/custom/<id>.json` (`"extends": "<id>"` or `"replace_builtin": true`; see [docs/stacks.md](docs/stacks.md)).
+- Target or hide `inspect` checks per component: `component`, `replace_builtin_checks`, `suppress_builtin_checks` (see [Targeting and Suppressing `inspect` Checks](docs/stacks.md#4-targeting-and-suppressing-inspect-checks)).
 - Custom provider adapters: `.diffpunk/providers/custom/<provider>.py` (start from `.diffpunk/providers/_template.py.example`; see [docs/providers.md](docs/providers.md)).
 - Export / apply a reusable JSON model & effort preset across repositories:
   ```bash

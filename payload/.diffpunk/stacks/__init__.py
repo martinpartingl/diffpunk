@@ -36,6 +36,7 @@ OPTIONAL_KEYS = frozenset({
     'mr_review_guidance',
     'bridge_review_guidance',
     'checks',
+    'suppress_builtin_checks',
     'analyzer_hook',
 })
 ALL_KEYS = REQUIRED_KEYS | OPTIONAL_KEYS
@@ -62,6 +63,15 @@ class StackCheckSpec:
     label: str
     argv: tuple[str, ...]
     basis: str
+    component: str | None = None
+    replace_builtin_checks: bool = False
+    from_custom: bool = False
+
+
+@dataclass(frozen=True)
+class SuppressCheckSpec:
+    manifest: str
+    component: str | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +102,7 @@ class StackSpec:
     analyzer_hook: str | None
     extends: str | None = None
     replace_builtin: bool = False
+    suppress_builtin_checks: tuple[SuppressCheckSpec, ...] = ()
 
 
 def browser_scripts(paths: Iterable[str]) -> set[str]:
@@ -165,18 +176,43 @@ def _regex_list(
     return tuple(compiled)
 
 
-def _parse_checks(obj: dict[str, Any]) -> tuple[StackCheckSpec, ...]:
+def validate_component_path(raw: Any) -> str:
+    if not isinstance(raw, str) or not raw:
+        raise ValueError('Invalid stack check component path')
+    if '\\' in raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        raise ValueError('Invalid stack check component path')
+    if raw == '.':
+        return '.'
+    if raw.startswith('/') or raw.endswith('/') or (len(raw) >= 2 and raw[1] == ':' and raw[0].isalpha()):
+        raise ValueError('Invalid stack check component path')
+    parts = raw.split('/')
+    if any(not part or part in ('.', '..') for part in parts):
+        raise ValueError('Invalid stack check component path')
+    return raw
+
+
+def _parse_checks(obj: dict[str, Any], *, from_custom: bool = False) -> tuple[StackCheckSpec, ...]:
     raw = obj.get('checks', [])
     if not isinstance(raw, list):
         raise ValueError('Stack field checks must be a list')
+    required_keys = frozenset({'manifest', 'label', 'argv', 'basis'})
+    allowed_keys = required_keys | frozenset({'component', 'replace_builtin_checks'})
     parsed: list[StackCheckSpec] = []
     for entry in raw:
-        if not isinstance(entry, dict) or set(entry) != {'manifest', 'label', 'argv', 'basis'}:
+        if (
+            not isinstance(entry, dict)
+            or required_keys - set(entry)
+            or set(entry) - allowed_keys
+        ):
             raise ValueError('Invalid stack check entry')
         manifest = entry['manifest']
         label = entry['label']
         argv = entry['argv']
         basis = entry['basis']
+        component = validate_component_path(entry['component']) if 'component' in entry else None
+        replace_builtin_checks = entry.get('replace_builtin_checks', False)
+        if type(replace_builtin_checks) is not bool:
+            raise ValueError('Invalid replace_builtin_checks in stack check entry')
         if (
             not isinstance(manifest, str)
             or not manifest
@@ -189,8 +225,39 @@ def _parse_checks(obj: dict[str, Any]) -> tuple[StackCheckSpec, ...]:
         ):
             raise ValueError('Invalid stack check fields')
         parsed.append(
-            StackCheckSpec(manifest=manifest, label=label, argv=tuple(argv), basis=basis)
+            StackCheckSpec(
+                manifest=manifest,
+                label=label,
+                argv=tuple(argv),
+                basis=basis,
+                component=component,
+                replace_builtin_checks=replace_builtin_checks,
+                from_custom=from_custom,
+            )
         )
+    return tuple(parsed)
+
+
+def _parse_suppress_builtin_checks(obj: dict[str, Any]) -> tuple[SuppressCheckSpec, ...]:
+    raw = obj.get('suppress_builtin_checks', [])
+    if not isinstance(raw, list):
+        raise ValueError('Stack field suppress_builtin_checks must be a list')
+    allowed_keys = frozenset({'manifest', 'component'})
+    parsed: list[SuppressCheckSpec] = []
+    for entry in raw:
+        if (
+            not isinstance(entry, dict)
+            or 'manifest' not in entry
+            or set(entry) - allowed_keys
+        ):
+            raise ValueError('Invalid suppress_builtin_checks entry')
+        manifest = entry['manifest']
+        if not isinstance(manifest, str) or not manifest or '/' in manifest or '\\' in manifest:
+            raise ValueError('Invalid suppress_builtin_checks manifest')
+        component = validate_component_path(entry['component']) if 'component' in entry else None
+        spec = SuppressCheckSpec(manifest=manifest, component=component)
+        if spec not in parsed:
+            parsed.append(spec)
     return tuple(parsed)
 
 
@@ -237,8 +304,25 @@ def _merge_checks(
 ) -> tuple[StackCheckSpec, ...]:
     if not extra:
         return base
-    override_keys = {(item.manifest, item.label) for item in extra}
-    merged = [item for item in base if (item.manifest, item.label) not in override_keys]
+    override_keys = {(item.manifest.lower(), item.label, item.component) for item in extra}
+    merged = [
+        item
+        for item in base
+        if (item.manifest.lower(), item.label, item.component) not in override_keys
+    ]
+    for item in extra:
+        if item not in merged:
+            merged.append(item)
+    return tuple(merged)
+
+
+def _merge_suppressions(
+    base: tuple[SuppressCheckSpec, ...],
+    extra: tuple[SuppressCheckSpec, ...],
+) -> tuple[SuppressCheckSpec, ...]:
+    if not extra:
+        return base
+    merged = list(base)
     for item in extra:
         if item not in merged:
             merged.append(item)
@@ -328,7 +412,8 @@ def _build_stack_spec(
     review_guidance = obj.get('review_guidance', '')
     mr_review_guidance = obj.get('mr_review_guidance', '')
     bridge_review_guidance = obj.get('bridge_review_guidance', '')
-    checks = _parse_checks(obj)
+    checks = _parse_checks(obj, from_custom=source.startswith('custom/'))
+    suppress_builtin_checks = _parse_suppress_builtin_checks(obj)
 
     if extends is not None:
         if base is None or base.id != extends:
@@ -390,6 +475,10 @@ def _build_stack_spec(
             analyzer_hook=obj['analyzer_hook'] if 'analyzer_hook' in obj else base.analyzer_hook,
             extends=base.id,
             replace_builtin=False,
+            suppress_builtin_checks=_merge_suppressions(
+                base.suppress_builtin_checks,
+                suppress_builtin_checks,
+            ),
         )
 
     if base is not None:
@@ -422,6 +511,7 @@ def _build_stack_spec(
         analyzer_hook=obj.get('analyzer_hook'),
         extends=None,
         replace_builtin=replace_builtin,
+        suppress_builtin_checks=suppress_builtin_checks,
     )
 
 
@@ -578,8 +668,10 @@ def load_registry(base_dir: Path | None = None) -> StackRegistry:
 
     builtin_map: dict[str, StackSpec] = {}
     for source, obj in builtin_raw:
-        if 'extends' in obj or 'replace_builtin' in obj:
-            raise ValueError(f'Built-in stack {source} cannot use extends or replace_builtin')
+        if 'extends' in obj or 'replace_builtin' in obj or 'suppress_builtin_checks' in obj:
+            raise ValueError(
+                f'Built-in stack {source} cannot use extends, replace_builtin, or suppress_builtin_checks'
+            )
         spec = _build_stack_spec(obj, source=source)
         if spec.id in builtin_map:
             raise ValueError(f'Duplicate built-in stack id: {spec.id}')

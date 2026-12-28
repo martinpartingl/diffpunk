@@ -80,8 +80,12 @@ class HandoffState(TypedDict):
 
 
 REVIEW_FORMAT = (
-    ' Return only JSON, for example {"verdict":"PASS","findings":[]}. PASS requires an empty findings list. '
-    'For a blocking issue, identify the location, triggering condition and impact. '
+    ' Return only a strict JSON object with exactly two keys: "verdict" and "findings", '
+    'for example {"verdict":"PASS","findings":[]} or '
+    '{"verdict":"FAIL","findings":["path/to/file.ext:12 — triggering condition and impact."]}. '
+    'Every item in "findings" must be a plain nonempty string (never a JSON object or nested list). '
+    'PASS requires an empty findings list. '
+    'For a blocking issue, identify the location, triggering condition and impact in that string. '
     'Use FAIL with nonempty findings for a repair within the writable paths. '
     'Use SCOPE_REQUIRED with nonempty findings when a necessary fix requires another path. '
     'Name that path and explain why it is required. Do not edit.'
@@ -499,6 +503,7 @@ def invoke_agent(
     local_state.write_json(
         log / 'request.json',
         {
+            'attempt_id': state_obj.get('attempt_id'),
             'role': role,
             'provider': setting['provider'],
             'requested_model': setting['model'],
@@ -1177,6 +1182,7 @@ def pipeline(
                     log = run / 'logs' / f'{time.time_ns()}-test'
                     log.mkdir(parents=True, mode=0o700)
                     req_payload: dict[str, Any] = {
+                        'attempt_id': state_obj.get('attempt_id'),
                         'argv': argv,
                         'snapshot': state_obj['candidate_hash'],
                     }

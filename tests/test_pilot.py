@@ -1,6 +1,7 @@
 """Core end-to-end controller workflow, consent, repair, and safety tests."""
 from __future__ import annotations
 
+import fcntl
 import json
 import sys
 import unittest
@@ -174,11 +175,45 @@ class Pilot(WorkspaceFixture):
 
     def test_exit_and_resume(self) -> None:
         self.call('on')
-        self.start(mode='exit', ok=False)
+        check_lock = [
+            sys.executable,
+            '-c',
+            'import fcntl, sys\n'
+            'from pathlib import Path\n'
+            'path, = Path(sys.argv[1]).glob("*/controller.lock")\n'
+            'with path.open("rb") as stream:\n'
+            '    try:\n'
+            '        fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)\n'
+            '    except BlockingIOError:\n'
+            '        sys.exit(0)\n'
+            'sys.exit("Run lock was released before tests finished")\n',
+            str(self.state),
+        ]
+        self.start(mode='exit', ok=False, extra=('--test', json.dumps(check_lock)))
         run, state = self.last()
         self.assertEqual(state['phase'], 'REVIEW')
+        controller_lock = run / 'controller.lock'
+        first_attempt = controller_lock.read_text(encoding='ascii')
+        self.assertRegex(first_attempt, r'^[0-9a-f]{32}$')
+        self.assertEqual(first_attempt, state['attempt_id'])
+        old_requests = set(run.glob('logs/*/request.json'))
+        self.assertTrue(any(path.parent.name.endswith('-test') for path in old_requests))
+        for path in old_requests:
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['attempt_id'], first_attempt)
+        with controller_lock.open('rb') as stream:
+            fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        # Older runs may have been created before the controller emitted the lock.
+        controller_lock.unlink()
         self.call('resume', run.name, *CONSENT_ALL)
-        self.assertEqual(self.last()[1]['status'], 'DONE')
+        _, state = self.last()
+        self.assertEqual(state['status'], 'DONE')
+        next_attempt = controller_lock.read_text(encoding='ascii')
+        self.assertEqual(next_attempt, state['attempt_id'])
+        self.assertNotEqual(first_attempt, next_attempt)
+        new_requests = set(run.glob('logs/*/request.json')) - old_requests
+        self.assertTrue(new_requests)
+        for path in new_requests:
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8'))['attempt_id'], next_attempt)
 
     def test_permission_denial_and_invalid_verdict(self) -> None:
         self.call('on')

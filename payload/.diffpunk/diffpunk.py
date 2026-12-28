@@ -558,15 +558,17 @@ def _handle_start_or_plan(
         run_overrides=run_overrides,
     )
     print('Run ID:', run.name, flush=True)
-    workflow.pipeline(
-        ROOT,
-        STATE,
-        run,
-        state_obj,
-        automatic=automatic,
-        provider_registry=provider_registry,
-        stack_registry=stack_registry,
-    )
+    with local_state.lock_run(run) as attempt_id:
+        state_obj['attempt_id'] = attempt_id
+        workflow.pipeline(
+            ROOT,
+            STATE,
+            run,
+            state_obj,
+            automatic=automatic,
+            provider_registry=provider_registry,
+            stack_registry=stack_registry,
+        )
 
 
 def _profile_requested_providers(spec: list[str]) -> tuple[str, ...]:
@@ -787,8 +789,15 @@ def main() -> None:
             if has_overrides:
                 config_store.validate_config(effective_cfg, provider_registry)
             stack_registry = stacks.load_registry(BASE)
-            if args.cmd == 'submit':
-                workflow.submit_handoff(ROOT, run, state_obj, stack_registry=stack_registry)
+            if args.cmd == 'resume':
+                if state_obj.get('exhausted'):
+                    raise Block('Repair limit reached; start a new task after inspection')
+                if state_obj['status'] not in ('BLOCKED', 'RUNNING', 'READY'):
+                    raise Block('Run is not resumable')
+            with local_state.lock_run(run) as attempt_id:
+                state_obj['attempt_id'] = attempt_id
+                if args.cmd == 'submit':
+                    workflow.submit_handoff(ROOT, run, state_obj, stack_registry=stack_registry)
                 workflow.pipeline(
                     ROOT,
                     STATE,
@@ -798,20 +807,6 @@ def main() -> None:
                     provider_registry=provider_registry,
                     stack_registry=stack_registry,
                 )
-                return
-            if state_obj.get('exhausted'):
-                raise Block('Repair limit reached; start a new task after inspection')
-            if state_obj['status'] not in ('BLOCKED', 'RUNNING', 'READY'):
-                raise Block('Run is not resumable')
-            workflow.pipeline(
-                ROOT,
-                STATE,
-                run,
-                state_obj,
-                automatic=automatic,
-                provider_registry=provider_registry,
-                stack_registry=stack_registry,
-            )
             return
 
         if not args.confirm:

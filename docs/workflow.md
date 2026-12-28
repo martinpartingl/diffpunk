@@ -13,7 +13,7 @@
 
 The reviewer receives bounded excerpts of the plan and test strategy and counts of passed local commands grouped by runner. A directly targeted scoped Python test filename may be included. Arguments, environment values and raw test output stay out of this summary. A passing command alone does not establish coverage of a specific scenario.
 
-All three review roles return `PASS` with empty findings, `FAIL` with actionable in-scope findings, or `SCOPE_REQUIRED` with the missing path and reason. A scope request blocks the run without spending a repair attempt. Inspect the finding with `status TASK_ID`. If you approve the additional access, start a new task with the required `--scope` and `--write` paths. The original task retains its original permissions.
+All three review roles return `PASS` with empty findings, `FAIL` with actionable in-scope findings, or `SCOPE_REQUIRED` with the missing path and reason. The response must be a JSON object with only `verdict` and `findings`, and each finding must be a nonempty string. Any other shape blocks the run. A scope request blocks the run without spending a repair attempt. Inspect the finding with `status TASK_ID`. If you approve the additional access, start a new task with the required `--scope` and `--write` paths. The original task retains its original permissions.
 
 ## Advisory Classification JSON
 

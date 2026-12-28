@@ -211,3 +211,187 @@ class InspectionTests(WorkspaceFixture):
                                     ('m/lib', '../mvnw'), ('m/other', 'mvn')):
             self.assertEqual(checks[directory][0]['cwd'], directory)
             self.assertEqual(checks[directory][0]['argv'], [expected, 'test'])
+
+    def test_custom_stack_can_target_component_replace_and_suppress_builtin_checks(self) -> None:
+        self.write('package.json', '{"scripts":{"test":"vitest","check":"svelte-check"}}')
+        self.write('package-lock.json', '{}')
+        self.write('mobile/ios/package.json', '{"scripts":{"build":"vite build"}}')
+        self.write('mobile/ios/library/Cargo.toml', '[package]\nname="lib"\nversion="0.1.0"\n')
+        self.write('mobile/ios/library/src/lib.rs', 'pub fn x() {}\n')
+        self.write(
+            'mobile/ios/library/ios/Package.swift',
+            '// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "Lib", platforms: [.iOS(.v16)], targets: [.target(name: "Lib")])\n',
+        )
+        self.write('mobile/ios/library/ios/Sources/Lib/Lib.swift', 'struct Lib {}\n')
+        self.commit_files('package.json', 'package-lock.json', 'mobile')
+
+        custom_pack = {
+            'schema': 1,
+            'id': 'local-offline',
+            'display_name': 'Local Offline Checks',
+            'suppress_builtin_checks': [
+                {'manifest': 'package.json', 'component': 'mobile/ios'},
+                {'manifest': 'Cargo.toml', 'component': 'mobile/ios/library'},
+            ],
+            'checks': [
+                {
+                    'manifest': 'package.json',
+                    'component': '.',
+                    'label': 'offline test',
+                    'argv': ['/bin/sh', '-c', 'npm ci --offline && npm run check'],
+                    'basis': 'declared',
+                    'replace_builtin_checks': True,
+                },
+                {
+                    'manifest': 'Package.swift',
+                    'component': 'mobile/ios/library/ios',
+                    'label': 'swift parse',
+                    'argv': ['/bin/sh', '-c', 'swiftc -parse Sources/Lib/Lib.swift'],
+                    'basis': 'declared',
+                    'replace_builtin_checks': True,
+                },
+            ],
+        }
+        pack_path = self.repo / '.diffpunk/stacks/custom/local-offline.json'
+        pack_path.write_text(json.dumps(custom_pack, indent=2), encoding='utf-8')
+
+        self.call('stacks', '--check')
+        _, report = self.report()
+        by_path = {c['path']: c['checks'] for c in report['components']}
+
+        self.assertEqual([c['label'] for c in by_path['.']], ['offline test'])
+        self.assertEqual(by_path['.'][0]['argv'], ['/bin/sh', '-c', 'npm ci --offline && npm run check'])
+        self.assertEqual(by_path['mobile/ios'], [])
+        self.assertEqual(by_path['mobile/ios/library'], [])
+        self.assertEqual([c['label'] for c in by_path['mobile/ios/library/ios']], ['swift parse'])
+
+        # Reject unsafe component path traversal in custom stack pack
+        bad_pack = dict(custom_pack)
+        bad_pack['suppress_builtin_checks'] = [{'manifest': 'package.json', 'component': '../escape'}]
+        pack_path.write_text(json.dumps(bad_pack, indent=2), encoding='utf-8')
+        res = self.call('stacks', '--check', ok=False)
+        self.assertIn('Invalid stack check component path', res.stderr)
+
+    def write_pack(self, **fields: object) -> None:
+        pack = {'schema': 1, 'display_name': 'Local', **fields}
+        path = self.repo / f'.diffpunk/stacks/custom/{pack["id"]}.json'
+        path.write_text(json.dumps(pack), encoding='utf-8')
+
+    def test_null_component_is_rejected_but_omission_matches_all_components(self) -> None:
+        for directory in ('a', 'b'):
+            self.write(f'{directory}/go.mod', f'module example.com/{directory}\n')
+        self.commit_files('a', 'b')
+        for field in ('checks', 'suppress_builtin_checks'):
+            with self.subTest(field=field):
+                entry: dict[str, Any] = {'manifest': 'GO.MOD'}
+                if field == 'checks':
+                    entry.update(
+                        label='local', argv=['make', 'test'], basis='declared',
+                        replace_builtin_checks=True,
+                    )
+                self.write_pack(id='local', **{field: [{**entry, 'component': None}]})
+                for args in (('stacks', '--check'), ('inspect',)):
+                    result = self.call(*args, ok=False)
+                    self.assertIn('Invalid stack check component path', result.stderr)
+
+                self.write_pack(id='local', **{field: [entry]})
+                self.call('stacks', '--check')
+                _, report = self.report()
+                labels = {c['path']: [x['label'] for x in c['checks']] for c in report['components']}
+                expected = ['local'] if field == 'checks' else []
+                self.assertEqual(labels, {'.': [], 'a': expected, 'b': expected})
+
+    def test_installing_suggested_stack_preserves_component_checks_and_suppressions(self) -> None:
+        for directory in ('.', 'a', 'b', 'c'):
+            self.write(f'{directory}/mix.exs', 'defmodule MixProject do end\n')
+        self.commit_files('mix.exs', 'a', 'b', 'c')
+        self.write_pack(
+            id='local',
+            checks=[{
+                'manifest': 'mix.exs', 'component': 'a', 'label': 'test',
+                'argv': ['make', 'test-a'], 'basis': 'declared', 'replace_builtin_checks': True,
+            }],
+            suppress_builtin_checks=[{'manifest': 'mix.exs', 'component': 'b'}],
+        )
+        _, before = self.report()
+        suggestion = next(
+            s for s in before['suggested_custom_stacks'] if s['template']['id'] == 'elixir'
+        )
+        (self.repo / suggestion['target_file']).write_text(
+            json.dumps(suggestion['template']), encoding='utf-8'
+        )
+        self.call('stacks', '--check')
+        _, after = self.report()
+        for report in (before, after):
+            commands = {
+                c['path']: [check['argv'] for check in c['checks']] for c in report['components']
+            }
+            self.assertEqual(commands, {
+                '.': [['mix', 'test']], 'a': [['make', 'test-a']], 'b': [], 'c': [['mix', 'test']],
+            })
+
+    def test_suggested_checks_do_not_widen_unrepresentable_git_paths(self) -> None:
+        self.write('odd\\name/mix.exs', 'defmodule MixProject do end\n')
+        self.commit_files('odd\\name/mix.exs')
+        _, report = self.report()
+        suggestion = next(
+            s for s in report['suggested_custom_stacks'] if s['template']['id'] == 'elixir'
+        )
+        self.assertEqual(suggestion['template']['checks'], [])
+        self.write_pack(**suggestion['template'])
+        self.call('stacks', '--check')
+
+    def test_builtin_checks_require_exact_manifest_case_even_with_extensions(self) -> None:
+        for path in ('a/GO.MOD', 'b/cargo.toml', 'c/TOX.INI', 'd/go.mod'):
+            self.write(path, '')
+        self.commit_files('a', 'b', 'c', 'd')
+        _, report = self.report()
+        checks = {c['path']: [x['label'] for x in c['checks']] for c in report['components']}
+        self.assertEqual(checks, {'.': [], 'a': [], 'b': [], 'c': [], 'd': ['test', 'vet']})
+
+        self.write_pack(id='go', extends='go', checks=[{
+            'manifest': 'Go.Mod', 'label': 'test', 'argv': ['make', 'test'], 'basis': 'declared',
+        }])
+        _, report = self.report()
+        commands = {c['path']: [x['argv'] for x in c['checks']] for c in report['components']}
+        self.assertEqual(commands['a'], [['make', 'test']])
+        self.assertEqual(commands['d'], [['make', 'test'], ['go', 'vet', './...']])
+
+    def test_custom_check_manifest_name_ignores_case(self) -> None:
+        self.write('Cargo.toml', '[package]\nname="x"\nversion="0.1.0"\n')
+        self.commit_files('Cargo.toml')
+        check = {'manifest': 'cargo.toml', 'argv': ['make', 'check'], 'basis': 'declared'}
+
+        self.write_pack(id='local', checks=[
+            {**check, 'label': 'offline', 'replace_builtin_checks': True},
+        ])
+        _, report = self.report()
+        self.assertEqual(
+            [(c['label'], c['argv']) for c in report['components'][0]['checks']],
+            [('offline', ['make', 'check'])],
+        )
+
+        (self.repo / '.diffpunk/stacks/custom/local.json').unlink()
+        self.write_pack(id='rust', extends='rust', checks=[{**check, 'label': 'test'}])
+        _, report = self.report()
+        self.assertEqual(
+            [(c['label'], c['argv']) for c in report['components'][0]['checks']],
+            [('test', ['make', 'check'])],
+        )
+
+    def test_extending_check_for_component_replaces_builtin_only_there(self) -> None:
+        self.write('a/go.mod', 'module example.com/a\n')
+        self.write('b/go.mod', 'module example.com/b\n')
+        self.commit_files('a', 'b')
+        self.write_pack(id='go', extends='go', checks=[{
+            'manifest': 'go.mod', 'component': 'a', 'label': 'test',
+            'argv': ['make', 'test'], 'basis': 'declared',
+        }])
+        _, report = self.report()
+        checks = {
+            c['path']: sorted((x['label'], x['argv']) for x in c['checks'])
+            for c in report['components']
+        }
+        vet = ('vet', ['go', 'vet', './...'])
+        self.assertEqual(checks['a'], [('test', ['make', 'test']), vet])
+        self.assertEqual(checks['b'], [('test', ['go', 'test', './...']), vet])

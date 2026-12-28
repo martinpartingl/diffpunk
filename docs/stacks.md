@@ -45,6 +45,8 @@ python3 .diffpunk/diffpunk.py inspect
 
 Scans committed Git `HEAD` offline and writes `.diffpunk/state/inspect/report.md` and `.diffpunk/state/inspect/report.json`. For any detected `report-only` technology (e.g., Elixir, Dart, Ruby, PHP, Zig, Scala), `report.json` includes a `suggested_custom_stacks` entry with a starter JSON template.
 
+Each generated check names its original `component`, including `"."` for the root. Identical commands in two directories get separate entries. This keeps a command from appearing in a directory where it was suppressed. If a Git path cannot be expressed as a valid `component`, the template omits that check.
+
 ## Adding or Customizing Stacks (`.diffpunk/stacks/custom/`)
 
 Never edit `.diffpunk/stacks/builtin/*.json` directly (upgrades verify managed file digests). Files in `.diffpunk/stacks/custom/` are preserved across `install.py --upgrade`.
@@ -57,13 +59,44 @@ Set `"extends"` to the same built-in `id` (see [examples/custom-stack-python-ext
 - `display_name`, `priority`, and `analyzer_hook` are inherited unless specified (`display_name` is optional when `extends` is set).
 - List fields (`file_suffixes`, `manifest_files`, `security_manifest_files`, `sensitive_code_patterns`, etc.) merge additively so built-in security rules and future upstream updates are preserved.
 - Guidance fields (`review_guidance`, `mr_review_guidance`, `bridge_review_guidance`) are appended to built-in guidance (combined cap `4000` chars).
-- `checks` merge by `(manifest, label)`: new entries are added; matching `(manifest, label)` entries replace the built-in check.
+- `checks` merge by `(manifest, label)`: new entries are added; matching `(manifest, label)` entries replace the built-in check. An entry with `component` replaces it only in that component.
 
 ### 3. Completely Replacing a Built-in Stack (`replace_builtin`)
 Colliding with a built-in `id` without `"extends"` or `"replace_builtin": true` fails closed so security guardrails cannot be dropped accidentally. To intentionally replace a built-in pack from scratch:
 1. Copy `.diffpunk/stacks/builtin/<id>.json` to `.diffpunk/stacks/custom/<id>.json`.
 2. Add `"replace_builtin": true` (`display_name` is required; cannot be combined with `"extends"`).
 3. Validate with `python3 .diffpunk/diffpunk.py stacks --check`.
+
+### 4. Targeting and Suppressing `inspect` Checks
+Set `"component"` on a check to limit it to one directory listed in the `inspect` report. To hide built-in suggestions, set `"replace_builtin_checks": true` on a custom check, or list the manifest in `suppress_builtin_checks` when you do not need a replacement:
+
+```json
+{
+  "schema": 1,
+  "id": "local-checks",
+  "display_name": "Local Checks",
+  "suppress_builtin_checks": [
+    {"manifest": "package.json", "component": "mobile/ios"}
+  ],
+  "checks": [
+    {
+      "manifest": "package.json",
+      "component": ".",
+      "label": "offline test",
+      "argv": ["npm", "test", "--offline"],
+      "basis": "declared",
+      "replace_builtin_checks": true
+    }
+  ]
+}
+```
+
+- `component` is a case-sensitive relative path that matches one directory. Use `"."` for the repository root. In both `checks` and `suppress_builtin_checks`, omit `component` to match all directories. Explicit `null`, absolute paths, `..`, and trailing slashes are invalid.
+- Custom checks, overrides and suppressions match manifest filenames case-insensitively. For example, a custom rule for `cargo.toml` matches `Cargo.toml` too. Built-in stack checks require the exact filename in the pack, so only `Cargo.toml` triggers the built-in `cargo test`.
+- `replace_builtin_checks` hides **all** built-in checks for the manifest. For `go.mod`, that includes both `test` and `vet`. To replace only one, extend the built-in stack and reuse its `label`.
+- Without `replace_builtin_checks`, a check from a separate pack is listed next to the built-in checks of `package.json`, `Package.swift` and the built-in stack packs. For Maven, Gradle and .NET manifests, it always replaces the built-in suggestion.
+- These fields affect only `inspect` suggestions. Checks from other custom packs stay visible, and stack detection and security rules do not change.
+- `stacks --check` validates the syntax only. A `component` or `manifest` that matches nothing has no effect and gives no warning, so rerun `inspect` to confirm.
 
 ## Stack Pack JSON Schema (`schema: 1`)
 
@@ -95,5 +128,6 @@ Unknown keys fail closed. Maximum file size is `256 KiB`. Duplicate `id`s across
 | `review_guidance` | `str` (`<= 2000` chars) | Optional (`""`) | Extra `reviewer` instructions injected when this stack is detected. |
 | `mr_review_guidance` | `str` (`<= 2000` chars) | Optional (`""`) | Extra `mr-reviewer` instructions injected when this stack is detected. |
 | `bridge_review_guidance` | `str` (`<= 2000` chars) | Optional (`""`) | Extra reviewer/`mr-reviewer` instructions injected when a bridge change is flagged. |
-| `checks` | `list[object]` | Optional (`[]`) | Candidate commands for `inspect`: each object requires `manifest`, `label`, `argv` (`list[str]`), and `basis` (`"convention"` \| `"declared"`). |
+| `checks` | `list[object]` | Optional (`[]`) | Candidate commands for `inspect`: each object requires `manifest` (case-insensitive filename), `label`, `argv` (`list[str]`), and `basis` (`"convention"` \| `"declared"`). Optional: `component` (exact directory such as `"."` or `"mobile/ios"`; default: every component) and `replace_builtin_checks` (`bool`, default `false`; hides all built-in checks for that manifest where this check applies). |
+| `suppress_builtin_checks` | `list[object]` | Optional (`[]`, `custom/` only) | Hides built-in `inspect` checks without adding a replacement: each object requires `manifest` (case-insensitive filename) and accepts optional `component`. |
 | `analyzer_hook` | `str \| null` | Optional (`null`, or inherited) | Optional built-in hook: `"browser_js"`, `"swift_manifest"`, `"node_package"`, `"jvm_wrapper"`, `"node_server"`, `"spring_config"`, or `"apple_project"`. |
