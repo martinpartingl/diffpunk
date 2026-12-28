@@ -1,0 +1,84 @@
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Python 3.9 is the supported minimum and is unavailable on Ubuntu 26.04.
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: ubuntu-latest
+            python-version: "3.15"
+          - os: macos-latest
+            python-version: "3.15"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run offline regression suite
+        run: python3 -m unittest discover -s tests -v
+
+      # On tags, publish verifies the exact ZIP that it uploads.
+      - name: Build and verify standalone release archive
+        if: github.ref_type != 'tag' && matrix.os == 'ubuntu-latest'
+        run: bash .github/scripts/verify-archive.sh
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # Tag ancestry requires the full history of main.
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate release commit and version
+        if: github.ref_type == 'tag'
+        run: |
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error::Release commit must be in the history of main"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'tools')
+          import build_release
+
+          tag = os.environ['GITHUB_REF_NAME']
+          version = build_release.get_version()
+          build_release.verify_version_sync(version)
+          if tag != f'v{version}':
+              raise SystemExit(f'Tag {tag!r} does not match VERSION v{version}')
+          PY
+
+      - name: Install pinned dev linters
+        run: python3 -m pip install ruff==0.8.6 mypy==1.14.1
+
+      - name: Ruff lint check (including payload/.diffpunk)
+        run: ruff check .
+
+      - name: Mypy type check
+        run: mypy payload/.diffpunk install.py create_smoke.py tools/

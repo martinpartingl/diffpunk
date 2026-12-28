@@ -15,7 +15,7 @@ See [README.md](README.md) for usage documentation and [CHEATSHEET.md](CHEATSHEE
 - `docs/` — Topic reference guides (`configuration.md`, `workflow.md`, `stacks.md`, `providers.md`, `security.md`) packaged into release archives.
 - `examples/` — Ready-to-customize example JSON model presets (`preset-mixed.json`, `preset-mixed-tiered-models.json`) and custom stack packs (`custom-stack-elixir.json`, `custom-stack-python-extends.json`).
 - `tests/` — Offline unit, integration, security, and upgrade regression suite.
-- `.github/workflows/` — GitHub Actions CI (`ci.yml`) and SemVer tag-driven Release (`release.yml`).
+- `.github/workflows/` — GitHub Actions CI (`ci.yml`) and Release (`release.yml`) share the checks in `checks.yml`.
 
 ## Verification & Release Build
 
@@ -43,8 +43,12 @@ DiffPunk follows **Semantic Versioning** (`MAJOR.MINOR.PATCH`, Git tags `vMAJOR.
 
 ## GitHub Actions CI & Releases
 
-- **Pull Requests & `main` ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs automatically on every PR and push to `main` across Ubuntu + macOS (Python `3.9`, `3.11`, `3.13`), builds and tests the standalone release ZIP, and runs `ruff` + `mypy`. Recommended GitHub repository setting: protect `main` via *Settings → Rules* and require `CI` jobs to pass before merging.
-- **Tag Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml)):** Pushing an annotated SemVer tag `vMAJOR.MINOR.PATCH` validates that the tag matches `VERSION` (and synced docs/manifests), runs the test matrix and linters, builds `dist/diffpunk-<VERSION>.zip` + `SHA256SUMS.txt`, and publishes a GitHub Release with auto-generated release notes.
+[Shared checks](.github/workflows/checks.yml) run the offline suite on Ubuntu 24.04 with Python 3.9 and on Ubuntu and macOS with Python 3.15. A separate Ubuntu job runs Ruff and mypy on Python 3.12.
+
+- [CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`. A new run cancels older CI runs for the same PR or branch. The Ubuntu 3.15 job also tests the unpacked release ZIP.
+- [Release](.github/workflows/release.yml) runs on pushes of `vMAJOR.MINOR.PATCH` tags. The tagged commit must be in the history of `main`, and the tag must match the repository version. After all checks pass, the publish job builds and tests the exact ZIP it uploads to GitHub Releases alongside `SHA256SUMS.txt`.
+
+Configure branch and tag protection under *Settings → Rules*. Require the CI checks before merging into `main` and restrict who can create or change release tags. [Dependabot](.github/dependabot.yml) checks for GitHub Actions updates weekly.
 
 ### Cutting a Release (`1.0.0` → `1.x.x`)
 
