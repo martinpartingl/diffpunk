@@ -12,6 +12,7 @@ import signal
 import subprocess
 import threading
 import time
+import unicodedata
 import uuid
 from collections.abc import Iterable
 from pathlib import Path
@@ -28,6 +29,15 @@ import storage
 MAX_PROCESS_OUTPUT_BYTES = 16 * 1024 * 1024
 MAX_PLAN_BYTES = 4 * 1024 * 1024
 PLAN_PREVIEW_CHARS = 2_000
+COMMIT_PROPOSAL_PREFIX = 'COMMIT_MESSAGE:'
+COMMIT_PROPOSAL_SUBJECT_MAX_CHARS = 120
+COMMIT_PROPOSAL_MAX_BYTES = 8192
+COMMIT_PROPOSAL_LANGUAGES = ('en', 'cs')
+COMMIT_PROPOSAL_SOURCES = ('implementer', 'interactive')
+CONVENTIONAL_SUBJECT_RE = re.compile(
+    r'^(?:feat|fix|build|chore|ci|docs|perf|refactor|revert|style|test)'
+    r'(?:\((?P<scope>[A-Za-z0-9._/@ -]+)\))?!?: (?P<desc>\S.*)$'
+)
 TEST_ENV_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,127}$')
 
 SENSITIVE_ENV_PREFIXES = (
@@ -77,6 +87,21 @@ class HandoffState(TypedDict):
     head: str
     source: dict[str, list[Any]]
     git_fingerprint: str | None
+
+
+class CommitMessagePrefs(TypedDict):
+    language: str
+    conventional: bool
+
+
+class CommitProposal(TypedDict):
+    subject: str
+    body: str
+    language: str
+    conventional: bool
+    source: str
+    candidate_digest: str
+    patch_sha256: str | None
 
 
 REVIEW_FORMAT = (
@@ -372,6 +397,115 @@ def parse_verdict(text: str) -> dict[str, Any]:
     return obj
 
 
+def _commit_message_prefs(state_obj: dict[str, Any]) -> CommitMessagePrefs:
+    raw = state_obj.get('commit_message_prefs')
+    if isinstance(raw, dict):
+        lang = raw.get('language')
+        language = lang if isinstance(lang, str) and lang in COMMIT_PROPOSAL_LANGUAGES else 'en'
+        conventional = bool(raw.get('conventional', False))
+        return {'language': language, 'conventional': conventional}
+    return {'language': 'en', 'conventional': False}
+
+
+def _is_conventional_subject(subject: str) -> bool:
+    match = CONVENTIONAL_SUBJECT_RE.fullmatch(subject)
+    if match is None:
+        return False
+    scope = match.group('scope')
+    if scope is not None:
+        stripped = scope.strip()
+        if not stripped or stripped != scope or any(ch in scope for ch in ('(', ')', ':')):
+            return False
+    return bool(match.group('desc').strip())
+
+
+def _sanitize_commit_message(subject: Any, body: Any) -> tuple[str, str] | None:
+    if not isinstance(subject, str) or not isinstance(body, str):
+        return None
+    clean_subject = subject.strip()
+    clean_body = body.strip()
+    if not clean_subject or len(clean_subject) > COMMIT_PROPOSAL_SUBJECT_MAX_CHARS:
+        return None
+    try:
+        total_bytes = len(clean_subject.encode('utf-8')) + len(clean_body.encode('utf-8'))
+    except UnicodeEncodeError:
+        return None
+    if total_bytes > COMMIT_PROPOSAL_MAX_BYTES:
+        return None
+    if any(unicodedata.category(ch) == 'Cc' for ch in clean_subject):
+        return None
+    if any(unicodedata.category(ch) == 'Cc' and ch not in ('\n', '\t') for ch in clean_body):
+        return None
+    return clean_subject, clean_body
+
+
+def _extract_commit_proposal(
+    response_text: str,
+    prefs: CommitMessagePrefs,
+    *,
+    source: str = 'implementer',
+) -> dict[str, Any] | None:
+    if not isinstance(response_text, str) or source not in COMMIT_PROPOSAL_SOURCES:
+        return None
+    if response_text.lstrip().startswith('SCOPE_REQUIRED:'):
+        return None
+    for line in reversed(response_text.splitlines()):
+        stripped = line.strip()
+        if not stripped.startswith(COMMIT_PROPOSAL_PREFIX):
+            continue
+        raw_json = stripped[len(COMMIT_PROPOSAL_PREFIX) :].strip()
+        if not raw_json:
+            return None
+        try:
+            obj = local_state.decode_json_text(raw_json)
+        except (ValueError, UnicodeError, RecursionError):
+            return None
+        if not isinstance(obj, dict) or set(obj.keys()) != {'subject', 'body'}:
+            return None
+        sanitized = _sanitize_commit_message(obj['subject'], obj['body'])
+        if sanitized is None:
+            return None
+        subject, body = sanitized
+        return {
+            'subject': subject,
+            'body': body,
+            'language': prefs['language'],
+            'conventional': _is_conventional_subject(subject),
+            'source': source,
+        }
+    return None
+
+
+def _build_commit_proposal_instruction(state_obj: dict[str, Any]) -> str:
+    prefs = _commit_message_prefs(state_obj)
+    language_name = 'Czech' if prefs['language'] == 'cs' else 'English'
+    if prefs['conventional']:
+        style = (
+            'Use Conventional Commits syntax for "subject" '
+            '(for example "feat: ..." or "fix(scope): ...").'
+        )
+    else:
+        style = 'Use a concise imperative "subject" without Conventional Commits prefixes.'
+    parts = [
+        'Unless returning SCOPE_REQUIRED:, append an optional final line in this exact format: '
+        'COMMIT_MESSAGE: {"subject": "...", "body": "..."} '
+        '(single-line valid JSON with exactly the keys "subject" and "body").',
+        f'Write the commit message in {language_name}.',
+        style,
+        '"subject" must be one nonempty line without a trailing period (prefer <= 72 chars, max 120); '
+        '"body" is optional (use "" when unnecessary).',
+        'Describe only the actual changes made in the approved writable files.',
+        'Do not claim or mention test, build, or review results (they have not run yet), '
+        'and do not invent issue IDs or authors not stated in the task.',
+    ]
+    if state_obj.get('repairs', 0) > 0:
+        parts.append(
+            'Because this is a repair attempt, summarize the entire net change against the '
+            'baseline, not only the latest repair fix.'
+        )
+    return ' '.join(parts)
+
+
 def _current_candidate_digest(state_obj: dict[str, Any]) -> str | None:
     existing = state_obj.get('candidate_digest')
     if isinstance(existing, str):
@@ -416,6 +550,9 @@ def _build_role_instructions(
     bridges = set(route_info.get('bridges', []))
     if route_info.get('swift_bridge'):
         bridges.add('swift')
+
+    if role == 'implementer':
+        instructions += ' ' + _build_commit_proposal_instruction(state_obj)
 
     if role == 'reviewer':
         if 'documentation' not in route_info['active_roles']:
@@ -661,6 +798,7 @@ def accept_candidate(
     work: Path,
     *,
     stack_registry: stacks.StackRegistry,
+    commit_proposal: dict[str, Any] | None = None,
 ) -> None:
     now = git_ops.manifest(work)
     if not git_ops.delta(git_ops.manifest(source), now):
@@ -717,6 +855,19 @@ def accept_candidate(
     state_obj['candidate_dir'] = candidate.name
     state_obj['candidate_hash'] = now
     state_obj['candidate_digest'] = git_ops.manifest_digest(now)
+    if commit_proposal is not None:
+        proposal_record: CommitProposal = {
+            'subject': commit_proposal['subject'],
+            'body': commit_proposal['body'],
+            'language': commit_proposal['language'],
+            'conventional': bool(commit_proposal['conventional']),
+            'source': commit_proposal['source'],
+            'candidate_digest': state_obj['candidate_digest'],
+            'patch_sha256': None,
+        }
+        state_obj['commit_proposal'] = proposal_record
+    else:
+        state_obj.pop('commit_proposal', None)
     state_obj['phase'] = 'TEST'
 
 
@@ -746,8 +897,10 @@ def prepare_handoff(
     print(
         'Edit only approved paths inside the private workspace above (no commit/stage). '
         'If a necessary edit is outside those paths, stop and request a new scoped task. '
-        f'Submit using submit ID {consent_flags}.'
+        f'Submit using submit ID {consent_flags} '
+        '(optionally with --commit-subject and --commit-body).'
     )
+    print('Optional commit message proposal:', _build_commit_proposal_instruction(state_obj))
 
 
 def submit_handoff(
@@ -756,6 +909,8 @@ def submit_handoff(
     state_obj: dict[str, Any],
     *,
     stack_registry: stacks.StackRegistry,
+    commit_subject: str | None = None,
+    commit_body: str | None = None,
 ) -> None:
     if state_obj['phase'] != 'WAITING_IMPLEMENTER' or state_obj['status'] != 'WAITING_IMPLEMENTER':
         raise local_state.Block('No interactive implementation pending')
@@ -773,7 +928,27 @@ def submit_handoff(
         root, work, 'diff', '--cached', '--name-only'
     ):
         raise local_state.Block('Interactive agent changed Git state')
-    accept_candidate(root, run, state_obj, source, work, stack_registry=stack_registry)
+    proposal: dict[str, Any] | None = None
+    if commit_subject is not None:
+        sanitized = _sanitize_commit_message(commit_subject, commit_body or '')
+        if sanitized is not None:
+            prefs = _commit_message_prefs(state_obj)
+            proposal = {
+                'subject': sanitized[0],
+                'body': sanitized[1],
+                'language': prefs['language'],
+                'conventional': _is_conventional_subject(sanitized[0]),
+                'source': 'interactive',
+            }
+    accept_candidate(
+        root,
+        run,
+        state_obj,
+        source,
+        work,
+        stack_registry=stack_registry,
+        commit_proposal=proposal,
+    )
     if handoff.get('git_fingerprint') and handoff['git_fingerprint'] == storage.git_fingerprint(work):
         storage.remember(run, state_obj, work.name)
     state_obj.pop('handoff')
@@ -817,7 +992,14 @@ def repair(state_obj: dict[str, Any], feedback: str) -> None:
                 'Interactive repair; user may select a stronger session model; no automatic change'
             ),
         })
-    for key in ('test_evidence', 'review_evidence', 'doc_evidence', 'mr_evidence', 'reviews'):
+    for key in (
+        'test_evidence',
+        'review_evidence',
+        'doc_evidence',
+        'mr_evidence',
+        'reviews',
+        'commit_proposal',
+    ):
         state_obj.pop(key, None)
 
 
@@ -926,6 +1108,7 @@ def initialize_run(
     mr_review: bool,
     cohort_key: str,
     run_overrides: dict[str, Any] | None = None,
+    commit_message_prefs: dict[str, Any] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Atomically initialize a run directory; cleans up staging folder on any failure."""
     run_id = uuid.uuid4().hex[:12]
@@ -968,6 +1151,10 @@ def initialize_run(
         }
         if run_overrides:
             state_obj['run_overrides'] = dict(run_overrides)
+        if commit_message_prefs is not None:
+            state_obj['commit_message_prefs'] = _commit_message_prefs(
+                {'commit_message_prefs': commit_message_prefs}
+            )
         storage.remember(staging, state_obj, 'baseline')
         save_state(staging, state_obj)
         os.rename(staging, target)
@@ -1148,7 +1335,7 @@ def pipeline(
                     return
                 current_plan = _read_plan(run, state_obj)
                 with git_ops.stagecopy(root, source, 'implementer') as work:
-                    invoke_agent(
+                    response_text, _ = invoke_agent(
                         root,
                         state_root,
                         run,
@@ -1163,6 +1350,11 @@ def pipeline(
                         provider_registry=provider_registry,
                         stack_registry=stack_registry,
                     )
+                    proposal = _extract_commit_proposal(
+                        response_text,
+                        _commit_message_prefs(state_obj),
+                        source='implementer',
+                    )
                     accept_candidate(
                         root,
                         run,
@@ -1170,6 +1362,7 @@ def pipeline(
                         source,
                         work,
                         stack_registry=stack_registry,
+                        commit_proposal=proposal,
                     )
             elif phase == 'TEST':
                 candidate = run / state_obj['candidate_dir']

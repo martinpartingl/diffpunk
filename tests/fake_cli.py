@@ -118,14 +118,84 @@ def main() -> None:
                 else 'def is_even(n):\n    return None\n',
                 encoding='utf-8',
             )
-        elif mode == 'repair' and 'Repair feedback:\nTests failed' not in prompt:
+        elif (
+            mode in ('repair', 'commit-repair-new', 'commit-repair-conventional', 'commit-repair-none')
+            and 'Repair feedback:\nTests failed' not in prompt
+        ):
             parity.write_text('def is_even(n):\n    return False\n', encoding='utf-8')
         elif mode == 'outscope':
             Path('extra.py').write_text('bad', encoding='utf-8')
         else:
             parity.write_text('def is_even(n):\n    return n % 2 == 0\n', encoding='utf-8')
-        text = ('SCOPE_REQUIRED: README.md needs a CLI example'
-                if mode == 'scope-implementer' else 'Implemented.')
+        if mode == 'scope-implementer':
+            text = 'SCOPE_REQUIRED: README.md needs a CLI example'
+        elif mode == 'commit-scope-with-msg':
+            text = (
+                'SCOPE_REQUIRED: README.md needs a CLI example\n'
+                'COMMIT_MESSAGE: {"subject": "Should not be saved", "body": ""}'
+            )
+        elif mode == 'commit-valid':
+            text = (
+                'Implemented parity helper.\n\n'
+                'COMMIT_MESSAGE: {"subject": "Implement is_even parity check", '
+                '"body": "Return True for even integers including negatives."}'
+            )
+        elif mode == 'commit-broken':
+            text = 'Implemented parity helper.\nCOMMIT_MESSAGE: {not valid json'
+        elif mode == 'commit-extra-key':
+            text = (
+                'Implemented parity helper.\n'
+                'COMMIT_MESSAGE: {"subject": "Add parity", "body": "", "extra": 1}'
+            )
+        elif mode == 'commit-control':
+            text = (
+                'Implemented parity helper.\n'
+                'COMMIT_MESSAGE: {"subject": "Add\\nparity", "body": ""}'
+            )
+        elif mode == 'commit-surrogate':
+            text = (
+                'Implemented parity helper.\n'
+                'COMMIT_MESSAGE: {"subject": "Broken \\ud800 surrogate", "body": ""}'
+            )
+        elif mode == 'commit-deep-json':
+            text = (
+                'Implemented parity helper.\n'
+                'COMMIT_MESSAGE: ' + ('{"a":' * 2500) + '1' + ('}' * 2500)
+            )
+        elif mode == 'commit-repair-new':
+            if 'Repair feedback:\nTests failed' in prompt:
+                text = (
+                    'Fixed parity logic.\n'
+                    'COMMIT_MESSAGE: {"subject": "Implement full parity check", '
+                    '"body": "Compute modulo 2 for all integers."}'
+                )
+            else:
+                text = (
+                    'Initial draft.\n'
+                    'COMMIT_MESSAGE: {"subject": "Stale first attempt", "body": "Old"}'
+                )
+        elif mode == 'commit-repair-conventional':
+            if 'Repair feedback:\nTests failed' in prompt:
+                text = (
+                    'Fixed parity logic.\n'
+                    'COMMIT_MESSAGE: {"subject": "feat(parity): implement full parity check", '
+                    '"body": "Compute modulo 2 for all integers."}'
+                )
+            else:
+                text = (
+                    'Initial draft.\n'
+                    'COMMIT_MESSAGE: {"subject": "feat: stale first attempt", "body": "Old"}'
+                )
+        elif mode == 'commit-repair-none':
+            if 'Repair feedback:\nTests failed' in prompt:
+                text = 'Fixed parity logic without commit proposal.'
+            else:
+                text = (
+                    'Initial draft.\n'
+                    'COMMIT_MESSAGE: {"subject": "Stale first attempt", "body": "Old"}'
+                )
+        else:
+            text = 'Implemented.'
     elif role in ('reviewer', 'documentation', 'mr-reviewer'):
         if mode == 'editreview' and role == 'reviewer':
             Path('parity.py').write_text('changed', encoding='utf-8')

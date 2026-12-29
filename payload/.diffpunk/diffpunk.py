@@ -240,6 +240,17 @@ def build_parser() -> argparse.ArgumentParser:
             help='Override routing.mode for this run only',
         )
         q.add_argument('--design-ref', action='append', default=[])
+        q.add_argument(
+            '--commit-lang',
+            choices=('en', 'cs'),
+            default=None,
+            help='Preferred language for the optional implementer commit message proposal',
+        )
+        q.add_argument(
+            '--commit-conventional',
+            action='store_true',
+            help='Prefer Conventional Commits syntax for the implementer commit message proposal',
+        )
         for flag in (
             '--test-strategy',
             '--mr-review',
@@ -254,6 +265,17 @@ def build_parser() -> argparse.ArgumentParser:
         q.add_argument('id')
         q.add_argument('--allow-data-sharing', action='store_true')
         q.add_argument('--allow-tests', action='store_true')
+        if action == 'submit':
+            q.add_argument(
+                '--commit-subject',
+                default=None,
+                help='Optional commit subject proposal for the submitted interactive change',
+            )
+            q.add_argument(
+                '--commit-body',
+                default=None,
+                help='Optional commit body proposal for the submitted interactive change',
+            )
 
     q = sub.add_parser('apply')
     q.add_argument('id')
@@ -541,6 +563,11 @@ def _handle_start_or_plan(
     ):
         provider_registry.check_cli(provider_name)
 
+    commit_message_prefs = {
+        'language': args.commit_lang or 'en',
+        'conventional': bool(args.commit_conventional),
+    }
+
     run, state_obj = workflow.initialize_run(
         ROOT,
         STATE,
@@ -556,6 +583,7 @@ def _handle_start_or_plan(
         mr_review=args.mr_review,
         cohort_key=cohort_key,
         run_overrides=run_overrides,
+        commit_message_prefs=commit_message_prefs,
     )
     print('Run ID:', run.name, flush=True)
     with local_state.lock_run(run) as attempt_id:
@@ -797,7 +825,14 @@ def main() -> None:
             with local_state.lock_run(run) as attempt_id:
                 state_obj['attempt_id'] = attempt_id
                 if args.cmd == 'submit':
-                    workflow.submit_handoff(ROOT, run, state_obj, stack_registry=stack_registry)
+                    workflow.submit_handoff(
+                        ROOT,
+                        run,
+                        state_obj,
+                        stack_registry=stack_registry,
+                        commit_subject=args.commit_subject,
+                        commit_body=args.commit_body,
+                    )
                 workflow.pipeline(
                     ROOT,
                     STATE,

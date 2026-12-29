@@ -412,6 +412,19 @@ def write_verified_patch(root: Path, run: Path, state_obj: dict[str, Any]) -> st
         limit=MAX_PATCH_BYTES,
     )
     state_obj['patch_sha256'] = digest(patch_bytes)
+    proposal = state_obj.get('commit_proposal')
+    if isinstance(proposal, dict):
+        cand_hash = state_obj.get('candidate_hash')
+        actual_digest = manifest_digest(cand_hash) if isinstance(cand_hash, dict) else None
+        stored_digest = state_obj.get('candidate_digest')
+        if (
+            actual_digest is not None
+            and proposal.get('candidate_digest') == actual_digest
+            and (stored_digest is None or stored_digest == actual_digest)
+        ):
+            proposal['patch_sha256'] = state_obj['patch_sha256']
+        else:
+            state_obj.pop('commit_proposal', None)
     return patch_bytes.decode('utf-8', errors='replace')
 
 
