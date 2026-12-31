@@ -36,6 +36,7 @@ class ToolsTests(WorkspaceFixture):
             self.assertIn(f'{prefix}/LICENSE', names)
             self.assertIn(f'{prefix}/CHANGELOG.md', names)
             self.assertIn(f'{prefix}/previous-1.0.0.json', names)
+            self.assertIn(f'{prefix}/previous-1.1.0.json', names)
             self.assertIn(f'{prefix}/payload/.diffpunk/LICENSE', names)
             self.assertIn(f'{prefix}/payload/.diffpunk/preset_store.py', names)
             self.assertIn(f'{prefix}/payload/.diffpunk/presets/README.md', names)

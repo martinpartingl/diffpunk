@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-31
+
 ### Added
+
+- Implementer runs can emit an optional sanitized `COMMIT_MESSAGE` proposal bound to the verified candidate digest (configurable via `--commit-message-language` / `--commit-message-conventional` on `start`, and passable via `--commit-message-proposal` / `--commit-message-proposal-file` on `submit` for interactive sessions). Malformed or oversized proposals are discarded without blocking the run.
+- Added `previous-1.1.0.json` hash manifest for verified `1.1.0` → `1.2.0` upgrades via `install.py --upgrade`.
 
 - Custom stack packs can target `inspect` checks at one directory with `component`, hide built-in checks for a manifest with `replace_builtin_checks`, or hide them without a replacement with the top-level `suppress_builtin_checks`. Omit `component` to match all directories. Explicit `null` is invalid. Existing packs remain valid. DiffPunk 1.1.0 and earlier reject packs that use the new fields.
 - Custom providers can supply an optional `role_prompt_addendum(*, role, writable)` for the architect, test strategist and implementer. DiffPunk skips incompatible legacy methods. Errors in compatible hooks block the run without spending an AI call.
@@ -51,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Evidence, cleanup & portable history:** `storage` inventory, conservative hash-verified `cleanup`, SQLite telemetry (`history.sqlite3`), portable `history export`/`import`, and advisory Wilson-interval learning recommendations.
 - **Installation, upgrades & tooling:** safe installer and hash-verified upgrader (`install.py`), smoke repo generator (`create_smoke.py`), portable preset tools (`tools/apply_preset.py`, `tools/export_preset.py`), deterministic release packager (`tools/build_release.py`), topic documentation (`docs/`), and GitHub Actions CI & SemVer Release workflows.
 
-[Unreleased]: https://github.com/martinpartingl/diffpunk/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/martinpartingl/diffpunk/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/martinpartingl/diffpunk/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/martinpartingl/diffpunk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/martinpartingl/diffpunk/releases/tag/v1.0.0

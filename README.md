@@ -1,4 +1,4 @@
-# DiffPunk 1.1.0
+# DiffPunk 1.2.0
 
 A standalone, zero-dependency, project-local controller for cooperative multi-agent software development. It orchestrates pluggable CLI coding agents (built-in **OpenAI Codex CLI**, **Google Antigravity CLI**, and **Anthropic Claude Code CLI**, plus a clean adapter interface for adding other CLI agents) over an explicit, committed slice of your Git repository.
 

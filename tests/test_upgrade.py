@@ -34,8 +34,8 @@ class UpgradeTests(WorkspaceFixture):
         ls_text = ls_path.read_text(encoding='utf-8')
         ls_path.write_text(
             ls_text.replace(f"VERSION = '{current_version}'", f"VERSION = '{next_version}'").replace(
-                "TASK_VERSIONS = ('1.0.0', VERSION)",
-                f"TASK_VERSIONS = ('1.0.0', '{current_version}', VERSION)",
+                ', VERSION)',
+                f", '{current_version}', VERSION)",
             ),
             encoding='utf-8',
         )
